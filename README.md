@@ -35,6 +35,32 @@ Every one is the network's or creator's own channel, or public-domain film from 
 in Sources; **Restore the default lineup** puts them back. A new version of xe-tube adds the sources its lineup gained
 and retires the ones it dropped, and never brings back one you removed.
 
+## Classic TV
+
+**TV guide** turns everything into numbered channels: each source is one (each entry of an IPTV playlist too), and you
+can make your own in **Channels**, mixing sources, categories and words ("westerns": Movies + *western, cowboy*). Every
+channel gets a schedule made on your computer for the next day (Settings: 6 hours to a week), topped up as it runs
+out, so tuning in starts whatever is on part-way through, like real TV. Old favourites come round again least recently
+aired first; new videos premiere first.
+
+- **↑ / ↓** (or Page Up / Page Down) change channel, **digits** tune straight to one, **Backspace** goes back to the
+  last, **G** opens the guide, **I** shows what's on.
+- **Ads.** YouTube can play an ad, and its video stops while it does. Each slot has room for that: a few minutes per
+  hour of programme (Settings → TV → Room for ads), so the next programme still starts on time. When a programme falls
+  behind anyway, xe-tube either **lets it run** into its break (and over, if it must; the next joins in progress) or
+  **keeps to the clock** and skips ahead to where it should be.
+- Lengths come from YouTube's Videos tab, the Internet Archive's runtimes and files (Archive films play from their MP4
+  on the TV, so they can start part-way), your MP4 files' headers, and anything you've played.
+- A channel that streams live shows its stream while it's on.
+
+## The assistant
+
+With [xe-agent](https://github.com/acidtumbleweed/xe-agent) running (your own AI gateway: your agents, budgets and
+approvals), **✨ Assistant** organises channels and finds sources from your words: "make a channel of westerns and
+noir", "find more official cooking channels". It looks things up itself (YouTube channels, Internet Archive
+collections, what a source offers) and proposes changes; nothing changes until you press **Apply**. It only proposes
+official, legal sources and never anything adult unless you turned adult content on.
+
 ## Adding your own
 
 Sources → Add a source. Anything you have the right to watch:
@@ -94,6 +120,9 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `src/Taste.php` | marks (watched, progress, liked, hidden) and what you like from them |
 | `src/Catalog.php` | what the page shows: home rows, categories, Live TV, search, an item |
 | `src/Media.php` | playing files from folder sources (Range requests) |
+| `src/Tv.php` | channels, their schedules, the guide and tuning in |
+| `src/Duration.php` | running times from text and MP4 headers |
+| `src/Assistant.php` | the assistant: what it sees, its look-ups, checking and applying its proposals (`lib/XeAgent.php` = xe-agent's client) |
 | `public/index.php` | the API |
 | `public/js/tube.js` | the page |
 

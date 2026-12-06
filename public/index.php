@@ -14,6 +14,8 @@
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
  *   POST /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
  *        enabled?, sources?, categories?, words?, order?}, /api/tv/channels/{id}/remove, /api/tv/rebuild
+ *   GET  /api/assistant (can xe-agent be used); POST /api/assistant {prompt, history} (src/Assistant.php: a reply and
+ *        proposed changes), /api/assistant/apply {action} (one proposal, checked again and carried out)
  *   POSTs need header X-Xe-Tube: 1 and a local Host. Answers are JSON; errors {error: message}.
  *
  * Outside phpxe-desktop (php -S, for working on the page), XETUBE_DATA picks the data folder.
@@ -22,6 +24,8 @@
 use Acidtumbleweed\Phpxe\Assembly\AssemblyLoader;
 use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
 use Phpxe\Desktop\Desktop;
+use XeTube\AiError;
+use XeTube\Assistant;
 use XeTube\Catalog;
 use XeTube\Categories;
 use XeTube\Db;
@@ -62,6 +66,7 @@ $settings = new Settings($db, $taste);
 $sources->InstallLineup();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
 $tv = fn() => new Tv($db, $catalog(), $settings->Adult());
+$assistant = fn() => Assistant::ForApp($dataDir, $db, $sources, $tv(), $settings->Adult());
 $route = fn(string $re) => preg_match($re, $path, $m) ? $m[1] : null;
 
 if ($method === 'GET' || $method === 'HEAD')
@@ -112,6 +117,9 @@ if ($method === 'GET' || $method === 'HEAD')
                 $t->Sync();
                 json_out(['channels' => $t->All(), 'orders' => Tv::ORDERS, 'categories' => Categories::List($settings->Adult()),
                     'sources' => array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name']], array_values(array_filter($sources->All(), fn($s) => $settings->Adult() || !$s['adult'])))]);
+            case $path === '/api/assistant':
+                session_write_close();
+                json_out($assistant()->State());
             case ($n = $route('~^/api/tv/(\d+)$~')) !== null:
                 session_write_close();
                 json_out($tv()->Tune((int)$n));
@@ -181,6 +189,21 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
             case ($id = $route('~^/api/tv/channels/(\d+)/remove$~')) !== null:
                 $tv()->Remove((int)$id);
                 json_out(['ok' => true]);
+            case $path === '/api/assistant':
+                // xe-agent may wait for the person to approve the request (up to 5 minutes), and look-ups take a moment.
+                set_time_limit(0);
+                session_write_close();
+                try
+                {
+                    json_out($assistant()->Ask((string)($b['prompt'] ?? ''), is_array($b['history'] ?? null) ? $b['history'] : []));
+                }
+                catch (AiError $e)
+                {
+                    json_out(['error' => $e->getMessage(), 'type' => $e->type], $e->status);
+                }
+            case $path === '/api/assistant/apply':
+                set_time_limit(300);
+                json_out($assistant()->Apply(is_array($b['action'] ?? null) ? $b['action'] : []));
             case $path === '/api/tv/rebuild':
                 $tv()->Rebuild();
                 json_out(['ok' => true]);

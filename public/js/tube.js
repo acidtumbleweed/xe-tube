@@ -1095,6 +1095,108 @@ async function refreshDue(all = false) {
 
 // endregion
 
+// region the assistant
+
+// The assistant (xe-agent): a drawer on the right. What it proposes waits for Apply; the conversation is kept in this
+// window (localStorage) so it survives a reload, and the last turns go with each request.
+
+const assist = { turns: [], busy: false, state: null };
+const ASSIST_KEY = 'xe-tube-assistant';
+try { assist.turns = JSON.parse(localStorage.getItem(ASSIST_KEY) || '[]'); } catch { assist.turns = []; }
+const keepTurns = () => { try { localStorage.setItem(ASSIST_KEY, JSON.stringify(assist.turns.slice(-20))); } catch { /* private window */ } };
+
+async function openAssistant() {
+  const panel = qs('[data-assist]');
+  panel.hidden = false;
+  drawAssistant();
+  qs('[data-assist-form] textarea').focus();
+  try { assist.state = await get('/api/assistant'); } catch (err) { assist.state = { running: false, message: err.message }; }
+  drawAssistant();
+}
+
+function drawAssistant() {
+  const log = qs('[data-assist-log]');
+  const st = assist.state;
+  const note = st && st.message ? `<div class="assist-note">${h(st.message)}</div>` : '';
+  const intro = assist.turns.length ? '' : `<div class="assist-intro"><p>Ask for channels and sources in your own words. It can look things up on YouTube and the
+      Internet Archive; changes wait for you to apply them.</p><div class="chips">${['Make a channel of westerns and noir', 'Find more official cooking channels', 'Put my news channels first', 'What could I add for kids?']
+      .map((t) => `<button type="button" class="chip" data-assist-try>${h(t)}</button>`).join('')}</div></div>`;
+  log.innerHTML = intro + assist.turns.map((t, ti) => `
+      <div class="msg me">${h(t.ask)}</div>
+      ${t.error ? `<div class="msg bad">${h(t.error)}</div>` : t.reply === undefined ? '<div class="msg them"><span class="spinner"></span> Thinking… (xe-agent may ask you to allow it first)</div>' : `
+      ${t.looked?.length ? `<div class="looked small muted">Looked up: ${t.looked.map(h).join(' · ')}</div>` : ''}
+      <div class="msg them">${h(t.reply || 'Done.')}</div>
+      ${t.proposals?.length ? `<div class="proposals">${t.proposals.map((p, pi) => `<div class="proposal${p.done ? ' done' : ''}">
+          <div><b>${h(p.summary)}</b>${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}${p.result ? `<div class="small ${p.failed ? 'bad-text' : 'good-text'}">${h(p.result)}</div>` : ''}</div>
+          ${p.done ? '' : `<button type="button" class="btn small accent" data-apply="${ti}:${pi}">Apply</button>`}</div>`).join('')}
+        ${t.proposals.filter((p) => !p.done).length > 1 ? `<button type="button" class="btn small" data-apply-all="${ti}">Apply all</button>` : ''}</div>` : ''}
+      ${t.agent ? `<div class="small muted">${h(t.agent)}${t.effort ? ' · ' + h(t.effort) : ''}${t.cost_usd ? ' · $' + t.cost_usd.toFixed(3) : ''}</div>` : ''}`}`).join('') + note;
+  log.scrollTop = log.scrollHeight;
+}
+
+async function askAssistant(prompt) {
+  if (assist.busy || !prompt.trim()) return;
+  assist.busy = true;
+  const history = assist.turns.filter((t) => t.reply).slice(-6).map((t) => ({ ask: t.ask, reply: t.reply + (t.proposals?.length ? '\n(Proposed: ' + t.proposals.map((p) => p.summary + (p.done ? ' [applied]' : '')).join('; ') + ')' : '') }));
+  const turn = { ask: prompt.trim() };
+  assist.turns.push(turn);
+  drawAssistant();
+  try {
+    Object.assign(turn, await post('/api/assistant', { prompt: turn.ask, history }));
+  } catch (err) {
+    turn.error = err.message;
+  }
+  assist.busy = false;
+  keepTurns();
+  drawAssistant();
+}
+
+async function applyProposal(ti, pi) {
+  const p = assist.turns[ti]?.proposals?.[pi];
+  if (!p || p.done) return;
+  p.done = true;
+  p.result = 'Applying…';
+  drawAssistant();
+  try {
+    p.result = (await post('/api/assistant/apply', { action: p })).message;
+  } catch (err) {
+    p.result = err.message;
+    p.failed = true;
+  }
+  keepTurns();
+  drawAssistant();
+  // The page behind follows when it shows what changed.
+  if (['channels', 'sources', 'tv-guide'].includes(state.view === 'tv' && !qs('.tv') ? 'tv-guide' : state.view)) { state.lastHash = ''; route(); }
+  loadCategories().catch(() => {});
+}
+
+qs('[data-assist-open]').onclick = () => (qs('[data-assist]').hidden ? openAssistant() : (qs('[data-assist]').hidden = true));
+qs('[data-assist-close]').onclick = () => { qs('[data-assist]').hidden = true; };
+qs('[data-assist-clear]').onclick = () => { assist.turns = []; keepTurns(); drawAssistant(); };
+qs('[data-assist-form]').onsubmit = (e) => {
+  e.preventDefault();
+  const ta = e.currentTarget.querySelector('textarea');
+  const text = ta.value;
+  ta.value = '';
+  askAssistant(text);
+};
+qs('[data-assist-form] textarea').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); qs('[data-assist-form]').requestSubmit(); }
+});
+qs('[data-assist-log]').addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-assist-try]');
+  if (t) return askAssistant(t.textContent);
+  const a = e.target.closest('[data-apply]');
+  if (a) { const [ti, pi] = a.dataset.apply.split(':').map(Number); return applyProposal(ti, pi); }
+  const all = e.target.closest('[data-apply-all]');
+  if (all) {
+    const ti = Number(all.dataset.applyAll);
+    for (let pi = 0; pi < assist.turns[ti].proposals.length; pi++) await applyProposal(ti, pi);
+  }
+});
+
+// endregion
+
 // region routing
 
 async function route() {

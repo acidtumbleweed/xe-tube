@@ -13,6 +13,7 @@
         <h3 class="side-head">Categories</h3>
         <nav class="nav cats" data-cats></nav>
         <nav class="nav foot">
+            <button type="button" class="nav-btn" data-assist-open><span class="ic">✨</span> Assistant</button>
             <a href="#/sources" data-nav-key="sources"><span class="ic">⚙</span> Sources</a>
             <a href="#/settings" data-nav-key="settings"><span class="ic">☰</span> Settings</a>
         </nav>
@@ -20,6 +21,17 @@
     </aside>
 
     <main class="main" data-main></main>
+
+    <aside class="assist" data-assist hidden aria-label="Assistant">
+        <header class="assist-head"><h2>Assistant</h2><span class="grow"></span>
+            <button type="button" class="link small" data-assist-clear>Start again</button>
+            <button type="button" class="btn small" data-assist-close aria-label="Close">✕</button></header>
+        <div class="assist-log" data-assist-log></div>
+        <form class="assist-form" data-assist-form>
+            <textarea name="prompt" rows="2" maxlength="2000" placeholder="Make a channel of westerns, find more cooking channels…" aria-label="Ask the assistant"></textarea>
+            <button type="submit" class="btn accent">Ask</button>
+        </form>
+    </aside>
 
     <div class="modal" data-modal hidden>
         <div class="dialog" role="dialog" aria-modal="true" data-dialog></div>

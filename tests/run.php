@@ -20,6 +20,8 @@ use XeTube\Taste;
 use XeTube\Duration;
 use XeTube\Fetch\YouTube;
 use XeTube\Tv;
+use XeTube\Assistant;
+use XeTube\AiError;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -682,6 +684,138 @@ test('settings: TV hours, ads and mode from their lists', function () {
     refused(fn() => $set->Save(['tv_mode' => 'skip']));
     $all = $set->Save(['tv_hours' => 48, 'tv_ads' => 8, 'tv_mode' => 'strict']);
     same([48, 8, 'strict'], [$all['tvHours'], $all['tvAds'], $all['tvMode']], 'saved');
+});
+
+// endregion
+
+// region the assistant
+
+/** A stand-in for xe-agent: answers from a script, keeps what it was asked. */
+final class FakeAgent
+{
+    public array $asked = [];
+
+    public function __construct(public array $answers, public string $status = 'allowed')
+    {
+    }
+
+    public function Status(): string
+    {
+        return $this->status;
+    }
+
+    public function Check(): array
+    {
+        return ['status' => $this->status];
+    }
+
+    public function Ask(string $task, string|array $prompt, array $opts = []): array
+    {
+        $this->asked[] = ['task' => $task, 'messages' => $prompt, 'opts' => $opts];
+        $a = array_shift($this->answers) ?? ['reply' => 'Nothing more.', 'actions' => []];
+        return is_array($a) && isset($a['stop']) ? $a : ['text' => json_encode($a), 'data' => $a, 'stop' => 'end', 'effort' => 'medium', 'agent' => 'Test agent', 'cost_usd' => 0.01];
+    }
+}
+
+/** An action with every field (the format requires them all), $f over the blanks. */
+function act(array $f): array
+{
+    return $f + ['id' => 0, 'query' => '', 'kind' => '', 'input' => '', 'name' => '', 'number' => 0, 'category' => '', 'live' => false,
+        'enabled' => '', 'sources' => [], 'categories' => [], 'words' => [], 'order' => '', 'reason' => ''];
+}
+
+test('assistant: looks things up first, then proposes; changes wait to be applied', function () use (&$web) {
+    [$db, $ids, $tv] = tvStocked();
+    $web = [
+        'https://www.youtube.com/results?search_query=baking' => '<script>var ytInitialData = ' . json_encode(['x' => [
+            ['channelRenderer' => ['channelId' => CH_COOK, 'title' => ['simpleText' => 'Bakers'], 'subscriberCountText' => ['simpleText' => '@bakers'], 'videoCountText' => ['simpleText' => '2M subscribers']]],
+            ['channelRenderer' => ['channelId' => CH_NEWS, 'title' => ['simpleText' => 'XXX bakes'], 'videoCountText' => ['simpleText' => '1 subscriber']]],
+        ]]) . ';</script>',
+    ];
+    $agent = new FakeAgent([
+        ['reply' => 'Let me look.', 'actions' => [act(['type' => 'search_youtube', 'query' => 'baking']), act(['type' => 'look_at_source', 'id' => $ids['cook']]), act(['type' => 'look_at_source', 'id' => $ids['adult']])]],
+        ['reply' => 'Bakers is official. I also made a channel.', 'actions' => [
+            act(['type' => 'add_source', 'kind' => 'youtube', 'input' => CH_COOK, 'name' => 'Bakers', 'category' => 'food', 'reason' => 'More baking']),
+            act(['type' => 'create_channel', 'name' => 'Bake Off', 'categories' => ['food', 'adult'], 'words' => ['bread'], 'order' => 'newest']),
+            act(['type' => 'add_source', 'kind' => 'folder', 'input' => '/etc']),
+            act(['type' => 'update_channel', 'id' => 99999, 'name' => 'Nope']),
+            act(['type' => 'add_source', 'kind' => 'archive', 'input' => 'x', 'category' => 'adult']),
+        ]],
+    ]);
+    $as = new Assistant(fn() => $agent, $db, new Sources($db), $tv(), false);
+    same(['running' => true, 'status' => 'allowed', 'message' => ''], $as->State(), 'ready');
+    $r = $as->Ask('find me baking channels', [['ask' => 'hi', 'reply' => 'Hello']]);
+    same(2, count($agent->asked), 'looked up, then answered');
+    same('Bakers is official. I also made a channel.', $r['reply'], 'the last reply');
+    same(['YouTube channels for “baking”', 'What cook offers'], $r['looked'], 'what it looked up (not the adult source)');
+    $first = $agent->asked[0];
+    same('tv-assistant', $first['task'], 'its task');
+    ok(isset($first['opts']['schema'], $first['opts']['system']), 'a set format and instructions');
+    same(['user', 'assistant', 'user'], array_column($first['messages'], 'role'), 'the earlier turn, then the state + the question');
+    $state = $first['messages'][2]['content'];
+    ok(str_contains($state, '"cook"') && !str_contains($state, 'grownup'), 'sources it sees, no adult one');
+    $results = $agent->asked[1]['messages'][4]['content'];
+    ok(str_contains($results, 'Bakers') && !str_contains($results, 'XXX'), 'search results without adult ones');
+    ok(str_contains($results, 'Bread'), 'what the source offers');
+    same(['add_source', 'create_channel', 'add_source'], array_column($r['proposals'], 'type'), 'only actions that can be done');
+    same(['food'], $r['proposals'][1]['categories'], 'adult category dropped');
+    same('', $r['proposals'][2]['category'], 'never adult');
+    same('Add YouTube channel or playlist: Bakers (Food & Cooking)', $r['proposals'][0]['summary'], 'what the person reads');
+    same(0, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE name = 'Bake Off'"), 'nothing changed yet');
+
+    $out = $as->Apply($r['proposals'][1]);
+    same('agent', $out['channel']['madeBy'], 'made by the assistant');
+    ok(str_contains($out['message'], 'Bake Off'), $out['message']);
+    refused(fn() => $as->Apply(['type' => 'search_youtube', 'query' => 'x']), 'can\'t be made');
+    refused(fn() => $as->Apply(act(['type' => 'remove_source', 'id' => $ids['adult']])), 'can\'t be made');
+    $as->Apply(act(['type' => 'update_source', 'id' => $ids['news'], 'enabled' => 'off', 'category' => 'adult']));
+    same([0, 'news', 0], array_values($db->One('SELECT enabled, category, adult FROM sources WHERE id = ?', [$ids['news']])), 'switched off, never made adult');
+    $as->Apply(act(['type' => 'remove_channel', 'id' => $out['channel']['id']]));
+    same(0, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE name = 'Bake Off'"), 'removed');
+});
+
+test('assistant: stops looking after the last step; refusals, cut-off answers and xe-agent errors', function () {
+    [$db, $ids, $tv] = tvStocked();
+    $look = ['reply' => 'Looking', 'actions' => [act(['type' => 'look_at_source', 'id' => $ids['cook']])]];
+    $agent = new FakeAgent([$look, $look, $look, $look, $look]);
+    $as = new Assistant(fn() => $agent, $db, new Sources($db), $tv(), false);
+    $r = $as->Ask('keep looking');
+    same(Assistant::MAX_STEPS, count($agent->asked), 'no more than the steps');
+    ok(str_contains(end($agent->asked[Assistant::MAX_STEPS - 1]['messages'])['content'], 'no more look-ups'), 'told to answer');
+    same(0.04, $r['cost_usd'], 'cost added up');
+
+    $as = new Assistant(fn() => new FakeAgent([['stop' => 'refusal', 'text' => '']]), $db, new Sources($db), $tv(), false);
+    try { $as->Ask('x'); ok(false, 'refused'); } catch (AiError $e) { ok(str_contains($e->getMessage(), 'wouldn\'t'), $e->getMessage()); }
+    $as = new Assistant(fn() => new FakeAgent([['stop' => 'max_tokens', 'text' => '{"rep']]), $db, new Sources($db), $tv(), false);
+    try { $as->Ask('x'); ok(false, 'cut'); } catch (AiError $e) { same(502, $e->status, 'cut short'); }
+    $as = new Assistant(fn() => null, $db, new Sources($db), $tv(), false);
+    same(false, $as->State()['running'], 'xe-agent not running');
+    try { $as->Ask('x'); ok(false, 'no agent'); } catch (AiError $e) { same(503, $e->status, 'needs xe-agent'); }
+    $as = new Assistant(fn() => new FakeAgent([], 'pending'), $db, new Sources($db), $tv(), false);
+    ok(str_contains($as->State()['message'], 'Allow xe-tube'), 'waiting to be allowed');
+    $boom = new class {
+        public function Status(): string { return 'allowed'; }
+        public function Check(): array { return ['status' => 'allowed']; }
+        public function Ask(string $t, string|array $p, array $o = []): array { throw new \XeAgent\Client\XeAgentError('rejected', 'No.'); }
+    };
+    $as = new Assistant(fn() => $boom, $db, new Sources($db), $tv(), false);
+    try { $as->Ask('x'); ok(false, 'rejected'); } catch (AiError $e) { same([403, 'rejected'], [$e->status, $e->type], 'the person said no'); }
+    try { (new Assistant(fn() => null, $db, new Sources($db), $tv(), false))->Ask('  '); ok(false, 'empty'); } catch (AiError $e) { same(422, $e->status, 'nothing asked'); }
+});
+
+test('assistant: every field of the format is required', function () {
+    $walk = function (array $s, string $at) use (&$walk) {
+        if (($s['type'] ?? '') === 'object')
+        {
+            same(array_keys($s['properties']), $s['required'], "$at: all required");
+            same(false, $s['additionalProperties'], "$at: closed");
+            foreach ($s['properties'] as $k => $p)
+                $walk($p, "$at.$k");
+        }
+        if (($s['type'] ?? '') === 'array')
+            $walk($s['items'], $at . '[]');
+    };
+    $walk(Assistant::Schema(), 'answer');
 });
 
 // endregion

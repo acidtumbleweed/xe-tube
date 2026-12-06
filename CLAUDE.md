@@ -21,6 +21,17 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   live ones and m3u/folder entries go, other videos move behind (ord + 1000) and only `KEEP` stay, marked ones always.
 - **Taste** (`Taste::Affinity`) = picked categories + marks; rows and For you are ordered by it. Keep it local.
 - **Local files** are only served through `Catalog::LocalFile` (resolved inside the folder source) + `Media::Serve`.
+- **TV** (`Tv`): channels (`Sync`: one per source, m3u entries kind live; mixes = rules {sources, categories, words,
+  order}; a source's own channel is switched off, never deleted), `schedule` planned by `Plan` on every read (extend
+  when less than half of `tv_hours` is left, least recently `aired` first; `Slot` = length + `tv_ads` per hour, rounded
+  to `GRID`, short videos to the minute). Its queries use `Catalog::Filter` (adult, hidden, disliked) like Catalog's.
+  Settings that change what's planned call `Rebuild()`. Lengths: `YouTube::Lengths` (Videos tab), Archive `runtime` +
+  `Archive::File` (MP4, kept in items.stream), `Duration::Mp4`, `Taste::Progress`. The page keeps to the server's clock
+  (`tv.skew`); modes absorb | strict.
+- **Assistant** (`Assistant`, xe-agent through lib/XeAgent.php, copied from xe-agent): one schema (every field
+  required), look-ups (`READS`) run by xe-tube for up to `MAX_STEPS` rounds, changes (`CHANGES`) returned as proposals
+  and re-checked by `Clean` in `Apply`. Never adult (category, flag, results) unless adult is on. A new power = an
+  enum entry + `Clean` + `Apply`/`Read` + the system prompt + a test with `FakeAgent`.
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script
