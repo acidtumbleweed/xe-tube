@@ -58,7 +58,7 @@ final class Sources
             foreach (Lineup::DEFAULTS as $key => [$kind, $name, $config, $category])
                 if (!in_array($key, $offered, true) && $this->db->Value('SELECT id FROM sources WHERE builtin = ?', [$key]) === null)
                     $this->Insert($kind, $name, $config, $category, false, $key);
-            $this->db->Exec('DELETE FROM sources WHERE builtin IS NOT NULL AND builtin NOT IN (' . implode(',', array_fill(0, count($keys), '?')) . ')', $keys);
+            $this->db->Exec('DELETE FROM sources WHERE builtin IS NOT NULL AND builtin NOT LIKE \'more:%\' AND builtin NOT IN (' . implode(',', array_fill(0, count($keys), '?')) . ')', $keys);
             $this->db->SetSetting('lineup_offered', $keys);
         });
     }
@@ -66,7 +66,34 @@ final class Sources
     private function RetiredCount(): int
     {
         $keys = array_keys(Lineup::DEFAULTS);
-        return (int)$this->db->Value('SELECT COUNT(*) FROM sources WHERE builtin IS NOT NULL AND builtin NOT IN (' . implode(',', array_fill(0, count($keys), '?')) . ')', $keys);
+        return (int)$this->db->Value('SELECT COUNT(*) FROM sources WHERE builtin IS NOT NULL AND builtin NOT LIKE \'more:%\' AND builtin NOT IN (' . implode(',', array_fill(0, count($keys), '?')) . ')', $keys);
+    }
+
+    /** The extra official channels (`Lineup::MORE`) not on the list yet, by category: [category => [[key, name], …]]. */
+    public function MoreOffered(): array
+    {
+        $have = [];
+        foreach ($this->db->All('SELECT kind, config FROM sources') as $r)
+            $have[] = [$r['kind'], json_decode($r['config'], true) ?: []];
+        $out = [];
+        foreach (Lineup::MORE as $key => [$kind, $name, $config, $category])
+        {
+            foreach ($have as [$k, $c])
+                if ($k === $kind && self::Same($c, $config))
+                    continue 2;
+            $out[$category][] = ['key' => $key, 'name' => $name];
+        }
+        return $out;
+    }
+
+    /** Adds one of `Lineup::MORE`; it's read with the rest of what's due. */
+    public function AddMore(string $key): array
+    {
+        [$kind, $name, $config, $category] = Lineup::MORE[$key] ?? throw new SourceError('There\'s no such channel to add.');
+        foreach ($this->db->All('SELECT config FROM sources WHERE kind = ?', [$kind]) as $s)
+            if (self::Same(json_decode($s['config'], true) ?: [], $config))
+                throw new SourceError('That source is already on your list.');
+        return $this->Get($this->Insert($kind, $name, $config, $category, false, 'more:' . $key));
     }
 
     /** Puts back every default source that isn't there (removed ones included). Returns how many came back. */

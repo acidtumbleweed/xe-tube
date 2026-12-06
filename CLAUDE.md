@@ -45,7 +45,13 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   the page, the home page's featured programme stays at the top and follows the tile you're on, rows of tiles, Browse =
   category tiles, a guide with an info panel and a lit cell. The arrow keys move a highlight over anything you can pick
   (`spatial` in tube.js: sideways stays in its row; the guide pages by three hours at its edges; the TV page keeps ↑/↓
-  for channels); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
+  for channels, ←/→ for volume); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
+- **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
+  change keeps it); a `.tv-glass` over the player keeps the keys from YouTube's iframe. Volume = YouTube postMessage /
+  `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss), `xe-tube-retro`;
+  static = the `[data-static]` canvas on every tune. Respect reduced motion.
+- **Default lineup ≤ 3 channels per category** (`Lineup::DEFAULTS`); the other checked official channels sit in
+  `Lineup::MORE`, offered in Sources → More official channels and added with builtin `more:<key>` (never retired).
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script

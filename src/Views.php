@@ -429,6 +429,8 @@ final class Views
             'catOptions' => $this->CategoryOptions($cats, ''),
             'canPick' => $this->desktop,
             'adult' => $adult,
+            'more' => array_map(fn($c, $list) => ['icon' => Categories::Icon($c), 'label' => Categories::Label($c), 'items' => $list],
+                array_keys($m = $this->sources->MoreOffered()), $m),
         ];
     }
 

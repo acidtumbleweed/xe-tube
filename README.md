@@ -16,25 +16,26 @@ app: one file that brings its own PHP.
 
 ## Out of the box
 
-xe-tube starts with a lineup shaped like basic cable: about 90 free, official sources in 16 categories.
+xe-tube starts with a lineup shaped like basic cable: 34 free, official channels, one to three per category.
 
-| Category | From |
+| Category | Channels |
 |---|---|
-| News (several live around the clock) | ABC News, CBS News, NBC News, Sky News, DW, France 24, Al Jazeera, CNN, Fox News, PBS NewsHour, Reuters, NHK World |
-| Business | Bloomberg (live), CNBC, The Economist, Economics Explained |
-| Sports | ESPN, NFL, NBA, MLB, NHL, FIFA, Olympics |
-| Movies | Internet Archive feature films, film noir, sci-fi & horror and silent films; FilmRise (full movies), Movieclips, trailers |
+| News (live around the clock) | DW News, Al Jazeera English, ABC News |
+| Business | Bloomberg (live), CNBC |
+| Sports | ESPN, Olympics |
+| Movies | Internet Archive feature films and film noir, FilmRise (full movies) |
 | Classic TV, Animation | Internet Archive classic TV and cartoons, Cartoon Network |
-| Comedy | SNL, Comedy Central, The Tonight Show, Jimmy Kimmel Live, Late Night, Team Coco |
-| Kids & Family | PBS KIDS, Sesame Street, Bluey, Peppa Pig, CoComelon, Nickelodeon, Super Simple Songs, Blippi |
-| Documentaries, History | DW Documentary, FRONTLINE, Real Stories, Free Documentary, PBS, Vox, HISTORY, Timeline, Kings and Generals, Prelinger Archives |
-| Science & Nature | NASA (live), Nat Geo, BBC Earth, Discovery, Animal Planet, Smithsonian, Kurzgesagt, Veritasium, SciShow, PBS Space Time |
-| Food, Home, Travel | Food Network, Bon Appétit, Tasty, America's Test Kitchen, Babish, Joshua Weissman, HGTV, TLC, This Old House, Architectural Digest, Expedia |
-| Music, Tech & Gaming | NPR Music, COLORS, KEXP, Lofi Girl (live), MKBHD, Linus Tech Tips, The Verge, IGN, GameSpot |
+| Comedy | SNL, The Tonight Show |
+| Kids & Family | PBS KIDS, Sesame Street, Bluey |
+| Documentaries, History | DW Documentary, Free Documentary, Timeline, Prelinger Archives |
+| Science & Nature | NASA (live), BBC Earth, Kurzgesagt |
+| Food, Home, Travel | Food Network, America's Test Kitchen, This Old House, HGTV, Expedia |
+| Music, Tech & Gaming | NPR Music, Lofi Girl (live), Marques Brownlee, IGN |
 
-Every one is the network's or creator's own channel, or public-domain film from the Internet Archive. Remove any of them
-in Sources; **Restore the default lineup** puts them back. A new version of xe-tube adds the sources its lineup gained
-and retires the ones it dropped, and never brings back one you removed.
+Every one is the network's or creator's own channel, or public-domain film from the Internet Archive. **Sources → More
+official channels** has about fifty more (CNN, Sky News, NFL, Nat Geo, Tasty, KEXP…), one click each. Remove any in
+Sources; **Restore the default lineup** puts the defaults back. A new version of xe-tube adds the sources its lineup
+gained and retires the ones it dropped (never one you added), and never brings back one you removed.
 
 ## Classic TV
 
@@ -44,8 +45,14 @@ channel gets a schedule made on your computer for the next day (Settings: 6 hour
 out, so tuning in starts whatever is on part-way through, like real TV. Old favourites come round again least recently
 aired first; new videos premiere first.
 
-- **↑ / ↓** (or Page Up / Page Down) change channel, **digits** tune straight to one, **Backspace** goes back to the
-  last, **G** opens the guide, **I** shows what's on.
+- **↑ / ↓** (or Page Up / Page Down) change channel, **digits** (the number pad too) tune straight to one, **Enter**
+  tunes at once, **Backspace** goes back to the last, **G** opens the guide, **I** shows what's on.
+- **← / →** (or + / −) turn the volume up and down with an on-screen bar, **M** mutes. The level is remembered.
+- **TV mode** (**F** or ⛶ TV mode): the channel fills the screen like a television, the bar and the mouse pointer hide
+  until you move, the number and what's on show in the corner on each change, and switching channel shows a burst of
+  static. **Esc** or a double-click leaves it.
+- **Retro** (**R** or 📼 Retro): an old tube set, with scanlines, a curved dark-edged glass, a slight flicker and a
+  rolling band, green on-screen digits, and a hiss under the static. It's remembered.
 - **Ads.** YouTube can play an ad, and its video stops while it does. Each slot has room for that: a few minutes per
   hour of programme (Settings → TV → Room for ads), so the next programme still starts on time. When a programme falls
   behind anyway, xe-tube either **lets it run** into its break (and over, if it must; the next joins in progress) or

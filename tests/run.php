@@ -125,16 +125,18 @@ test('categories: labels first, then words; adult never by words', function () {
 });
 
 test('the default lineup: legal sources, a category each, nothing adult', function () {
-    ok(count(Lineup::DEFAULTS) >= 80, 'about a cable lineup: ' . count(Lineup::DEFAULTS));
     $cats = [];
-    foreach (Lineup::DEFAULTS as $key => [$kind, $name, $config, $category])
+    foreach ([...Lineup::DEFAULTS, ...Lineup::MORE] as $key => [$kind, $name, $config, $category])
     {
         ok(in_array($kind, ['youtube', 'archive'], true), "$key is an official channel or the Archive");
         ok(Categories::Exists($category) && $category !== Categories::ADULT, "$key has a category");
         if ($kind === 'youtube')
             ok(preg_match('~^UC[\w-]{22}$~', $config['channel'] ?? '') === 1, "$key has a channel id");
-        $cats[$category] = true;
+        if (isset(Lineup::DEFAULTS[$key]))
+            $cats[$category] = ($cats[$category] ?? 0) + 1;
     }
+    same([], array_keys(array_intersect_key(Lineup::DEFAULTS, Lineup::MORE)), 'a channel is in one list only');
+    ok(max($cats) <= 3, 'one to three channels per category: ' . json_encode($cats));
     foreach (['news', 'sports', 'movies', 'classic-tv', 'comedy', 'kids', 'documentaries', 'science', 'food', 'music'] as $c)
         ok(isset($cats[$c]), "the lineup covers $c");
     $db = fresh();
@@ -155,6 +157,18 @@ test('the default lineup: legal sources, a category each, nothing adult', functi
     ok($db->Value('SELECT id FROM sources WHERE builtin = ?', [$keys[3]]) !== null, 'a newly added default goes in');
     same(null, $db->Value("SELECT id FROM sources WHERE builtin = 'yt-retired'"), 'a dropped default goes');
     same(count(Lineup::DEFAULTS), (int)$db->Value('SELECT COUNT(*) FROM sources'), 'the whole lineup');
+    // The extras: offered until added, kept by later starts, never twice.
+    $more = array_key_first(Lineup::MORE);
+    $cat = Lineup::MORE[$more][3];
+    ok(in_array($more, array_column(($s->MoreOffered())[$cat], 'key'), true), 'an extra channel is offered');
+    $added = $s->AddMore($more);
+    same(Lineup::MORE[$more][1], $added['name'], 'added with one click');
+    ok(!in_array($more, array_column($s->MoreOffered()[$cat] ?? [], 'key'), true), 'and no longer offered');
+    $db->SetSetting('lineup_offered', []);
+    $s->InstallLineup();
+    ok($db->Value('SELECT id FROM sources WHERE builtin = ?', ['more:' . $more]) !== null, 'the lineup never retires it');
+    refused(fn() => $s->AddMore($more), 'already on your list');
+    refused(fn() => $s->AddMore('nope'), 'no such channel');
 });
 
 test('youtube: add by @handle, read the feed, live stream first, shorts left out', function () use (&$web, &$asked) {

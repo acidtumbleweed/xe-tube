@@ -1,5 +1,12 @@
 <div class="tv" data-tune="{tune}">
-    <div class="tv-screen"><div class="player" data-player></div><div class="osd" data-osd hidden></div></div>
+    <div class="tv-screen" data-screen>
+        <div class="player" data-player></div>
+        <div class="tv-glass" data-glass title="Click: what's on · double-click: leave TV mode"></div>
+        <canvas class="tv-static" data-static width="320" height="180" hidden></canvas>
+        <div class="crt" aria-hidden="true"></div>
+        <div class="osd" data-osd hidden></div>
+        <div class="vol-osd" data-vol hidden></div>
+    </div>
     <div class="tv-bar">
         <div class="tv-ch"><span class="num">{c[number]}</span><div><div class="osd-name">{c[icon]} {c[name]}</div>
             <div class="muted small"><if cond="{live}"><span class="good-text">● Live</span><elseif cond="{when}" />{when}<else />Between programmes</if></div></div></div>
@@ -12,6 +19,8 @@
             <button type="button" class="btn small" data-ch="{down}" title="Channel down (↓)">▼</button>
             <button type="button" class="btn small" data-ch="{up}" title="Channel up (↑)">▲</button>
             <a class="btn small" href="#/tv" title="Guide (G)">Guide</a>
+            <button type="button" class="btn small" data-retro title="An old TV's look (R)">📼 Retro</button>
+            <button type="button" class="btn small accent" data-tvmode title="The whole screen, like a TV (F)"><span class="enter">⛶ TV mode</span><span class="leave">Exit TV mode</span></button>
         </div>
     </div>
     <div class="tv-later">

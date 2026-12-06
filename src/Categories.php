@@ -46,6 +46,11 @@ final class Categories
         return self::ALL[$slug][0] ?? $slug;
     }
 
+    public static function Icon(string $slug): string
+    {
+        return self::ALL[$slug][1] ?? '';
+    }
+
     /** For the page: [{slug, label, icon}] in order. */
     public static function List(bool $adult): array
     {

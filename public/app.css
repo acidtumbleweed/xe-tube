@@ -606,3 +606,100 @@ a.guide-ch:focus-visible .num { color: #fff; }
 .page.flush { padding-left: 0; padding-right: 0; }
 .page.flush > .page-head, .page.flush .empty { padding-left: var(--gutter); padding-right: var(--gutter); }
 .page.flush .row { scroll-margin-top: calc(var(--top) + 8px); }
+.more-channels summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.more-channels summary::-webkit-details-marker { display: none; }
+.more-channels summary h2::before { content: "▸ "; color: var(--muted); }
+.more-channels[open] summary h2::before { content: "▾ "; }
+.more-channels summary h2 { margin: 0; }
+.more-group { display: grid; grid-template-columns: 190px 1fr; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.more-group:first-of-type { margin-top: 10px; }
+.more-group:last-child { border-bottom: 0; }
+.more-cat { font-weight: 650; padding-top: 5px; }
+@media (max-width: 760px) { .more-group { grid-template-columns: 1fr; } }
+
+/* region TV mode, static, volume, the retro look */
+.tv-glass { display: none; }
+.tv-static { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; border-radius: inherit; background: #222; }
+.crt { display: none; position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.osd { z-index: 6; }
+.vol-osd { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); z-index: 6; pointer-events: none; }
+.vol { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 10px; background: rgb(6 10 20 / .82); font-weight: 750; letter-spacing: .08em; }
+.vol-bars { display: flex; gap: 3px; }
+.vol-bars i { width: 9px; height: 20px; border-radius: 2px; background: rgb(255 255 255 / .18); }
+.vol-bars i.on { background: #fff; }
+.vol-n { min-width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; }
+.btn .leave, html.tv-mode .btn .enter { display: none; }
+html.tv-mode .btn .leave { display: inline; }
+.btn[data-retro].on { border-color: var(--accent-2); color: #fff; }
+
+html.tv-mode, html.tv-mode body { background: #000; }
+html.tv-mode .top, html.tv-mode .tv-later, html.tv-mode .assist { display: none !important; }
+html.tv-mode .app { grid-template-columns: 1fr; }
+html.tv-mode .tv { position: fixed; inset: 0; z-index: 40; padding: 0; background: #000; display: grid; place-items: center; overflow: hidden; }
+html.tv-mode .tv-screen { width: min(100vw, calc(100vh * 16 / 9)); margin: 0; }
+html.tv-mode .tv-screen .player { border-radius: 0; box-shadow: none; }
+html.tv-mode .tv-glass { display: block; position: absolute; inset: 0; z-index: 3; }
+html.tv-mode.idle, html.tv-mode.idle * { cursor: none !important; }
+html.tv-mode .tv-bar {
+    position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); width: min(1100px, 92vw); margin: 0; z-index: 41;
+    background: rgb(8 12 22 / .86); backdrop-filter: blur(10px); opacity: 0; pointer-events: none; transition: opacity .3s;
+}
+html.tv-mode:not(.idle) .tv-bar { opacity: 1; pointer-events: auto; }
+/* On screen, like a set's own: the channel big in the top corner, the volume along the bottom. */
+html.tv-mode .osd { top: 6vh; left: auto; right: 5vw; flex-direction: column; align-items: flex-end; text-align: right; gap: 6px;
+    background: none; border: 0; backdrop-filter: none; max-width: 60vw; text-shadow: 2px 2px 0 #000, 0 0 12px rgb(0 0 0 / .8); }
+html.tv-mode .osd-num { font-size: clamp(56px, 11vh, 130px); color: #fff; }
+html.tv-mode .osd-name { font-size: clamp(18px, 3vh, 30px); }
+html.tv-mode .osd > div:last-child { font-size: clamp(14px, 2.2vh, 22px); }
+html.tv-mode .vol { font-size: clamp(16px, 2.4vh, 26px); padding: 14px 22px; }
+html.tv-mode .vol-bars i { width: clamp(8px, 1vw, 16px); height: clamp(18px, 3vh, 34px); }
+
+/* Switching on and off, like a tube set. */
+.tv-screen.power-on .player, .tv-screen.power-on .crt { animation: power-on .7s cubic-bezier(.2, .7, .2, 1); }
+@keyframes power-on {
+    0% { transform: scale(0, .004); filter: brightness(6); }
+    30% { transform: scale(1, .004); filter: brightness(6); }
+    100% { transform: none; filter: none; }
+}
+html.powering-off .tv-screen .player, html.powering-off .tv-screen .crt { animation: power-off .38s ease-in forwards; }
+@keyframes power-off {
+    0% { transform: none; filter: none; }
+    55% { transform: scale(1, .004); filter: brightness(6); }
+    100% { transform: scale(0, .004); filter: brightness(6); }
+}
+
+/* The retro look: a warm, soft picture, scanlines, an RGB mask, a dark rounded edge, a slow rolling band and a flicker. */
+html.retro .tv-screen .player { filter: saturate(1.35) contrast(1.12) brightness(1.05) sepia(.1) blur(.4px); border-radius: 2.4% / 3.6%; }
+html.retro .crt {
+    display: block;
+    border-radius: 2.4% / 3.6%;
+    background:
+        radial-gradient(ellipse at center, transparent 58%, rgb(0 0 0 / .55) 100%),
+        repeating-linear-gradient(0deg, rgb(0 0 0 / .26) 0 1px, transparent 1px 3px);
+    box-shadow: inset 0 0 5vmin rgb(0 0 0 / .75), inset 0 0 1vmin rgb(0 0 0 / .9);
+    animation: crt-flicker .15s steps(2) infinite;
+}
+html.retro .crt::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; mix-blend-mode: overlay;
+    background: repeating-linear-gradient(90deg, rgb(255 40 40 / .16) 0 1px, rgb(40 255 40 / .12) 1px 2px, rgb(40 40 255 / .16) 2px 3px);
+}
+html.retro .crt::after {
+    content: ""; position: absolute; left: 0; right: 0; top: -20%; height: 18%;
+    background: linear-gradient(transparent, rgb(255 255 255 / .06), transparent);
+    animation: crt-roll 8s linear infinite;
+}
+html.retro .tv-static { filter: blur(.6px) contrast(1.2); }
+@keyframes crt-flicker { 50% { opacity: .9; } }
+@keyframes crt-roll { to { top: 105%; } }
+/* An old set's on-screen display: blocky green digits that glow. */
+html.retro .osd, html.retro .vol { font-family: ui-monospace, "DejaVu Sans Mono", "Courier New", monospace; }
+html.retro .osd-num { color: #5cff6e; text-shadow: 0 0 6px #5cff6e, 0 0 22px rgb(92 255 110 / .55), 3px 3px 0 #000; }
+html.retro .vol { background: none; color: #5cff6e; text-shadow: 0 0 6px #5cff6e, 2px 2px 0 #000; }
+html.retro .vol-bars i { border-radius: 0; background: rgb(92 255 110 / .18); }
+html.retro .vol-bars i.on { background: #5cff6e; box-shadow: 0 0 6px #5cff6e; }
+html.tv-mode.retro .tv { background: radial-gradient(ellipse at center, #101418 0%, #000 70%); }
+html.tv-mode.retro .tv-screen { width: min(94vw, calc(94vh * 16 / 9)); }
+@media (prefers-reduced-motion: reduce) {
+    html.retro .crt, html.retro .crt::after, .tv-screen.power-on .player, .tv-screen.power-on .crt { animation: none; }
+}
+/* endregion */

@@ -13,7 +13,7 @@
  *        /api/channel/{id}?page= (a source's own page), /api/sources, /api/due, /api/settings
  *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?},
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
- *        /api/sources/{id}/refresh, /api/sources/restore, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
+ *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
  *   POST /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
@@ -176,6 +176,9 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
         {
             case $path === '/api/sources/add':
                 $s = $sources->Add((string)($b['kind'] ?? ''), (string)($b['input'] ?? ''), $b);
+                json_out(['source' => $sources->Refresh($s['id'])]);
+            case ($key = $route('~^/api/sources/more/([a-z0-9\-]+)$~')) !== null:
+                $s = $sources->AddMore($key);
                 json_out(['source' => $sources->Refresh($s['id'])]);
             case $path === '/api/sources/restore':
                 json_out(['added' => $sources->RestoreLineup()]);

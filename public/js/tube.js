@@ -226,7 +226,11 @@ function frame(src, title, youtube = false) {
   f.title = title;
   f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   f.allowFullscreen = true;
-  if (youtube) f.referrerPolicy = 'strict-origin-when-cross-origin';
+  if (youtube) {
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    // The volume you chose (YouTube takes commands once its player is up).
+    f.addEventListener('load', () => { setTimeout(applyVolume, 700); setTimeout(applyVolume, 2500); });
+  }
   return f;
 }
 function youTubeSrc(id, start) {
@@ -239,6 +243,8 @@ function videoEl() {
   v.controls = true;
   v.autoplay = true;
   v.playsInline = true;
+  v.volume = vol.level / 100;
+  v.muted = vol.muted;
   return v;
 }
 
@@ -421,6 +427,7 @@ async function tvView(number) {
 // Tunes to a channel (the hash follows without a new page) and starts what's on.
 async function tune(number) {
   const seq = state.seq;
+  if (qs('[data-static]')) tvStatic(900, true);
   let html;
   try {
     html = await view('/view/tv/' + number);
@@ -445,6 +452,13 @@ async function tune(number) {
     state.lastHash = location.hash;
   }
   qsa('[data-ch]', el).forEach((b) => b.onclick = () => tune(Number(b.dataset.ch)));
+  qs('[data-tvmode]', el).onclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
+  qs('[data-retro]', el).onclick = () => setRetro(!retro());
+  qs('[data-retro]', el).classList.toggle('on', retro());
+  const glass = qs('[data-glass]', el);
+  glass.onclick = () => { osdInfo(); wake(); };
+  glass.ondblclick = () => tvMode(false);
+  tvStatic(550);
   runChannel(d);
   osdInfo();
 }
@@ -624,25 +638,185 @@ function drawTvProgress(d, ctl) {
     : '';
 }
 
-// The remote: ↑/↓ (or PageUp/PageDown) change channel, digits + Enter (or a pause) tune, Backspace = the last one,
-// G = the guide, I = what's on.
+// The remote: ↑/↓ (or PageUp/PageDown) change channel; ←/→ (or + and −) change the volume, M mutes; digits (the number pad's too, Num Lock or not) + Enter (or a pause) tune; Backspace =
+// the last channel; G = the guide, I = what's on, F = TV mode, R = the retro look, Esc leaves TV mode.
+const NUMPAD = { Numpad0: '0', Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Numpad5: '5', Numpad6: '6', Numpad7: '7', Numpad8: '8', Numpad9: '9' };
 document.addEventListener('keydown', (e) => {
   if (state.view !== 'tv' || !qs('[data-player]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !qs('[data-modal]').hidden) return;
   const d = tv.data;
-  if (!d) return;
+  if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
-  if (k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); tune(d.nextChannel); }
-  else if (k === 'ArrowDown' || k === 'PageDown') { e.preventDefault(); tune(d.prev); }
-  else if (/^[0-9]$/.test(k)) {
-    tv.digits = (tv.digits + k).slice(-4);
+  const digit = NUMPAD[e.code] ?? (/^[0-9]$/.test(k) ? k : null);
+  if (digit !== null) {
+    e.preventDefault();
+    tv.digits = (tv.digits + digit).slice(-4);
     osd(tpl('osd-digits', { digits: tv.digits }), 2500);
     clearTimeout(tv.digitTimer);
     tv.digitTimer = setTimeout(() => { const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }, 1500);
-  } else if (k === 'Enter' && tv.digits) { clearTimeout(tv.digitTimer); const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }
+  } else if (k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); tune(d.nextChannel); }
+  else if (k === 'ArrowDown' || k === 'PageDown') { e.preventDefault(); tune(d.prev); }
+  else if (k === 'ArrowRight' || k === '+' || k === '=' || e.code === 'NumpadAdd') { e.preventDefault(); changeVolume(5); }
+  else if (k === 'ArrowLeft' || k === '-' || e.code === 'NumpadSubtract') { e.preventDefault(); changeVolume(-5); }
+  else if (k === 'Enter' && tv.digits) { e.preventDefault(); clearTimeout(tv.digitTimer); const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }
   else if (k === 'Backspace' && tv.last !== null) { e.preventDefault(); tune(tv.last); }
+  else if (k === 'm' || k === 'M') toggleMute();
+  else if (k === 'f' || k === 'F') tvMode(!document.documentElement.classList.contains('tv-mode'));
+  else if (k === 'r' || k === 'R') setRetro(!retro());
+  else if (k === 'Escape' && document.documentElement.classList.contains('tv-mode')) tvMode(false);
   else if (k === 'g' || k === 'G') location.hash = '#/tv';
   else if (k === 'i' || k === 'I') osdInfo();
 });
+
+// region TV mode: the whole screen, static between channels, the volume, an old set's look
+
+const vol = { level: 80, muted: false };
+try {
+  const v = JSON.parse(localStorage.getItem('xe-tube-volume') || 'null');
+  if (v) { vol.level = Math.max(0, Math.min(100, Number(v.level) || 0)); vol.muted = !!v.muted; }
+} catch { /* the defaults */ }
+
+/** Sets what's playing to the chosen volume: a video element, or YouTube's player by message. Others keep their own. */
+function applyVolume() {
+  const box = qs('[data-player]');
+  if (!box) return;
+  const v = qs('video', box);
+  if (v) { v.volume = vol.level / 100; v.muted = vol.muted; }
+  const f = qs('iframe', box);
+  if (f && /youtube/.test(f.src)) {
+    const say = (func, args = []) => f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 'xt', channel: 'widget' }), '*');
+    say('setVolume', [vol.level]);
+    say(vol.muted || vol.level === 0 ? 'mute' : 'unMute');
+  }
+}
+function keepVolume() {
+  try { localStorage.setItem('xe-tube-volume', JSON.stringify(vol)); } catch { /* private window */ }
+}
+function changeVolume(by) {
+  vol.level = Math.max(0, Math.min(100, vol.level + by));
+  vol.muted = false;
+  keepVolume();
+  applyVolume();
+  showVolume();
+}
+function toggleMute() {
+  vol.muted = !vol.muted;
+  keepVolume();
+  applyVolume();
+  showVolume();
+}
+let volTimer = 0;
+function showVolume() {
+  const el = qs('[data-vol]');
+  if (!el) return;
+  const off = vol.muted || vol.level === 0;
+  const v = tpl('volume', { label: off ? 'MUTE' : 'VOLUME', n: off ? '' : String(vol.level) });
+  const bars = qs('[data-bars]', v);
+  for (let i = 0; i < 25; i++) {
+    const b = document.createElement('i');
+    if (!off && i < Math.round(vol.level / 4)) b.className = 'on';
+    bars.append(b);
+  }
+  el.replaceChildren(v);
+  el.hidden = false;
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => { el.hidden = true; }, 2200);
+}
+
+/** Static on the screen for $ms (longer when asked again); with the retro look, a moment of hiss too. */
+const noise = { raf: 0, until: 0 };
+function tvStatic(ms, sound = false) {
+  noise.until = Math.max(noise.until, performance.now() + ms);
+  if (sound) hiss(Math.min(ms, 500));
+  if (noise.raf) return;
+  const frame = () => {
+    const c = qs('[data-static]');
+    if (!c || performance.now() > noise.until) {
+      if (c) c.hidden = true;
+      noise.raf = 0;
+      return;
+    }
+    c.hidden = false;
+    const g = c.getContext('2d');
+    const img = g.createImageData(c.width, c.height);
+    const px = img.data;
+    const band = Math.random() * c.height;
+    for (let y = 0, i = 0; y < c.height; y++) {
+      const lift = Math.abs(y - band) < 10 ? 70 : 0;
+      for (let x = 0; x < c.width; x++, i += 4) {
+        const n = Math.min(255, (Math.random() * 230) | 0) + lift;
+        px[i] = px[i + 1] = px[i + 2] = n;
+        px[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    noise.raf = requestAnimationFrame(frame);
+  };
+  noise.raf = requestAnimationFrame(frame);
+}
+let audio = null;
+function hiss(ms) {
+  if (!retro() || vol.muted || vol.level === 0) return;
+  try {
+    audio ??= new AudioContext();
+    const n = Math.floor(audio.sampleRate * ms / 1000);
+    const buf = audio.createBuffer(1, n, audio.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = audio.createBufferSource();
+    const gain = audio.createGain();
+    gain.gain.value = 0.05 * vol.level / 100;
+    src.buffer = buf;
+    src.connect(gain).connect(audio.destination);
+    src.start();
+  } catch { /* no sound, then */ }
+}
+
+const retro = () => document.documentElement.classList.contains('retro');
+function setRetro(on) {
+  document.documentElement.classList.toggle('retro', on);
+  qs('[data-retro]')?.classList.toggle('on', on);
+  try { localStorage.setItem('xe-tube-retro', on ? '1' : '0'); } catch { /* private window */ }
+}
+try { if (localStorage.getItem('xe-tube-retro') === '1') document.documentElement.classList.add('retro'); } catch { /* off */ }
+
+/** TV mode: the page goes full screen with only the picture (the page itself, so changing channel keeps it). */
+function tvMode(on) {
+  const html = document.documentElement;
+  if (on === html.classList.contains('tv-mode')) return;
+  const screen = qs('[data-screen]');
+  if (on) {
+    html.classList.add('tv-mode', 'idle');
+    if (!document.fullscreenElement) html.requestFullscreen?.().catch(() => {});
+    screen?.classList.remove('power-on');
+    void screen?.offsetWidth;
+    screen?.classList.add('power-on');
+    hiss(250);
+    setTimeout(osdInfo, 500);
+    return;
+  }
+  const done = () => {
+    html.classList.remove('tv-mode', 'idle', 'powering-off');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+  if (!screen || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  html.classList.add('powering-off');
+  setTimeout(done, 380);
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) document.documentElement.classList.remove('tv-mode', 'idle', 'powering-off');
+});
+// In TV mode the pointer and the bar show while the mouse moves, and hide when it rests.
+let idleTimer = 0;
+function wake() {
+  const html = document.documentElement;
+  if (!html.classList.contains('tv-mode')) return;
+  html.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => html.classList.add('idle'), 2500);
+}
+document.addEventListener('mousemove', wake, { passive: true });
+
+// endregion
 
 // The channels page: numbers, names, on/off, and mixes of your own (sources, categories, words).
 async function channelsView() {
@@ -775,6 +949,17 @@ async function sourcesView() {
     } catch (err) { toast(err.message, true); }
   };
   qs('[data-refresh-all]', el).onclick = () => refreshDue(true);
+  qsa('[data-more-add]', el).forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    b.textContent = '… ' + b.textContent.slice(2);
+    try {
+      const r = await post('/api/sources/more/' + b.dataset.moreAdd);
+      toast(r.source.error ? `Added ${r.source.name}, but: ${r.source.error}` : `Added ${r.source.name}: ${plural(r.source.items, 'item', 'items')}.`, !!r.source.error);
+      const open = qs('.more-channels', el)?.open;
+      await sourcesView();
+      if (open) qs('.more-channels', main)?.setAttribute('open', '');
+    } catch (err) { toast(err.message, true); b.disabled = false; }
+  });
 }
 
 // endregion
@@ -1086,6 +1271,7 @@ async function route() {
   stopPlayer = () => {};
   const [, page = '', arg = ''] = hash.match(/^#\/([^/]*)\/?(.*)$/) || [];
   state.view = page === '' ? 'home' : page === 'c' ? 'c-' + arg : page;
+  if (!(page === 'tv' && arg)) tvMode(false);
   markNav();
   main.scrollTop = 0;
   loading();

@@ -17,6 +17,15 @@
         </div>
         <div class="form-foot"><button type="submit" class="btn accent">Add and read it</button><span class="small" data-add-msg></span></div>
     </form>
+    <if cond="{more}">
+    <details class="panel more-channels">
+        <summary><h2>More official channels</h2><span class="muted small">One click adds one: networks' and creators' own channels, read like the rest.</span></summary>
+        <foreach collection="{more}" as="g">
+            <div class="more-group"><span class="more-cat">{g[icon]} {g[label]}</span>
+                <div class="chips"><foreach collection="{g[items]}" as="m"><button type="button" class="chip" data-more-add="{m[key]}">＋ {m[name]}</button></foreach></div></div>
+        </foreach>
+    </details>
+    </if>
     <div class="toolbar">
         <input type="search" placeholder="Filter sources" data-filter>
         <span class="grow"></span>
