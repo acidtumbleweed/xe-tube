@@ -1,0 +1,16 @@
+<if cond="{it[liked]}" eq="1">
+    <button type="button" class="btn on" data-mark="clear" title="More like this on your home page">👍 Liked</button>
+<else />
+    <button type="button" class="btn" data-mark="like" title="More like this on your home page">👍 Like</button>
+</if>
+<if cond="{it[liked]}" eq="-1">
+    <button type="button" class="btn on" data-mark="clear" title="Less like this">👎 Not for me</button>
+<else />
+    <button type="button" class="btn" data-mark="dislike" title="Less like this">👎 Not for me</button>
+</if>
+<if cond="{it[hidden]}">
+    <button type="button" class="btn" data-mark="unhide" title="Take it off your rows and searches">Show it again</button>
+<else />
+    <button type="button" class="btn" data-mark="hide" title="Take it off your rows and searches">Hide</button>
+</if>
+<if cond="{it[external]}"><button type="button" class="btn" data-open="{it[external]}">Open in browser ↗</button></if>

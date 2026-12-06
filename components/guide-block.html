@@ -1,0 +1,8 @@
+<if cond="{b[kind]}" eq="live">
+    <a class="slot live" href="#/tv/{number}" style="left:0;width:100%"><b><span class="live-dot"></span> {b[title]}</b><span>Live</span></a>
+<elseif cond="{b[kind]}" eq="empty" />
+    <span class="slot empty-slot" style="left:0;width:100%"><span>Nothing to show yet</span></span>
+<else />
+    <a class="slot" class:clips="{b[clips]}" class:on="{b[on]}" class:past="{b[past]}" href="#/tv/{number}"
+       style="left:{b[left]}%;width:{b[width]}%" title="{b[tip]}"><b>{b[title]}</b><span>{b[when]}</span></a>
+</if>

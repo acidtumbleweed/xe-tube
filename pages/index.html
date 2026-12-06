@@ -39,4 +39,37 @@
 
     <div class="toast" data-toast hidden></div>
 </div>
+
+<!-- Pieces js/tube.js puts together on the page (it fills [data-slot]s with text only; a [data-optional] slot left empty
+     is taken out). Whole views come from the server: GET /view/… (pages/view/). -->
+<template data-tpl="loading"><div class="loading"><span class="spinner"></span> Loading…</div></template>
+<template data-tpl="failed"><div class="empty"><h2>That didn't load</h2><p data-slot="text"></p><p><a class="btn" href="#/">Home</a></p></div></template>
+<template data-tpl="no-page"><div class="empty"><h2>There's no such page</h2></div></template>
+<template data-tpl="confirm"><div><h2 data-slot="title"></h2><p class="muted" data-slot="text"></p>
+    <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes data-slot="yes"></button></footer></div></template>
+<template data-tpl="age"><div><h2>Show adult content?</h2>
+    <p class="muted">Adult content is only for adults, and only comes from sources you add yourself. Make sure you have the right to watch it where you are.</p>
+    <label class="field check"><input type="checkbox" data-age> I am 18 or older</label>
+    <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes disabled>Show it</button></footer></div></template>
+<template data-tpl="player-msg"><div class="ph-msg"><div><p data-slot="text"></p><button type="button" class="btn" data-open data-optional>Open in browser ↗</button></div></div></template>
+<template data-tpl="bumper"><div class="bumper"><img alt="" loading="lazy" data-optional>
+    <div class="bumper-body"><div class="hero-kicker"><span data-slot="channel"></span> · up next</div><h2 data-slot="title"></h2><p data-count class="muted"></p></div></div></template>
+<template data-tpl="osd-digits"><div><div class="osd-num"><span data-slot="digits"></span><span class="blink">_</span></div></div></template>
+<template data-tpl="osd-error"><div><div class="osd-num" data-slot="number"></div><div data-slot="text"></div></div></template>
+<template data-tpl="updating"><span><span class="spinner"></span> <span data-slot="text"></span></span></template>
+<template data-tpl="spinner"><span class="spinner"></span></template>
+
+<template data-tpl="assist-intro"><div class="assist-intro"><p>Ask for channels and sources in your own words. It can look things up on YouTube and the
+    Internet Archive; changes wait for you to apply them.</p>
+    <div class="chips"><button type="button" class="chip" data-assist-try>Make a channel of westerns and noir</button><button type="button" class="chip" data-assist-try>Find more official cooking channels</button><button type="button" class="chip" data-assist-try>Put my news channels first</button><button type="button" class="chip" data-assist-try>What could I add for kids?</button></div></div></template>
+<template data-tpl="assist-me"><div class="msg me" data-slot="text"></div></template>
+<template data-tpl="assist-wait"><div class="msg them"><span class="spinner"></span> Thinking… (xe-agent may ask you to allow it first)</div></template>
+<template data-tpl="assist-error"><div class="msg bad" data-slot="text"></div></template>
+<template data-tpl="assist-looked"><div class="looked small muted">Looked up: <span data-slot="text"></span></div></template>
+<template data-tpl="assist-reply"><div class="msg them" data-slot="text"></div></template>
+<template data-tpl="assist-proposals"><div class="proposals"><button type="button" class="btn small" data-apply-all>Apply all</button></div></template>
+<template data-tpl="assist-proposal"><div class="proposal"><div><b data-slot="summary"></b><div class="small muted" data-slot="reason" data-optional></div><div class="small" data-slot="result" data-optional></div></div>
+    <button type="button" class="btn small accent" data-apply>Apply</button></div></template>
+<template data-tpl="assist-meta"><div class="small muted" data-slot="text"></div></template>
+<template data-tpl="assist-note"><div class="assist-note" data-slot="text"></div></template>
 </layout>

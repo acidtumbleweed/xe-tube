@@ -1,0 +1,4 @@
+<div class="switch-row">
+    <div class="grow">{title}<div class="small muted">{help}</div></div>
+    <select {...rest}><foreach collection="{options}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select>
+</div>

@@ -1,0 +1,11 @@
+<div class="page">
+    <page-head><h1>Live TV</h1><span class="muted">{count}</span></page-head>
+    <foreach collection="{groups}" as="g">
+        <h2 class="row-title section-title">{g[icon]} {g[title]}</h2>
+        <item-grid items="{g[items]}" class="spaced" />
+    <else />
+        <empty-state title="Nothing live right now">
+            <p>Channels that stream around the clock show here (mark a YouTube channel as live in Sources, or add an IPTV playlist).</p>
+        </empty-state>
+    </foreach>
+</div>

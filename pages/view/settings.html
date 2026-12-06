@@ -1,0 +1,37 @@
+<div class="page slim" data-settings data-adult="{s[adult]}">
+    <page-head><h1>Settings</h1></page-head>
+    <section class="panel">
+        <h2>What you like</h2>
+        <p class="muted small">Picked categories come first on your home page and in “For you”. What you watch, like and hide counts too.</p>
+        <div class="chips" data-favs><foreach collection="{favorites}" as="c"><chip-toggle c="{c}" /></foreach></div>
+    </section>
+    <section class="panel">
+        <h2>Categories on the home page</h2>
+        <p class="muted small">A hidden category has no row on the home page; it stays in the side bar.</p>
+        <div class="chips" data-hidden><foreach collection="{shown}" as="c"><chip-toggle c="{c}" /></foreach></div>
+    </section>
+    <section class="panel">
+        <h2>Keeping up to date</h2>
+        <select-row title="Read sources again every" help="While xe-tube is open. Each source is read on its own; nothing is downloaded but the lists."
+            options="{refresh}" data-setting="refresh_hours" data-number data-note="Saved." />
+    </section>
+    <section class="panel">
+        <h2>TV</h2>
+        <select-row title="Plan schedules ahead for" help="Each channel's schedule is made on this computer and topped up as it runs out."
+            options="{tvHours}" data-setting="tv_hours" data-number data-note="Saved. Schedules are planned again." />
+        <select-row title="Room for ads" help="Added after each programme, per hour of it. An ad YouTube plays takes from this break, so the next programme still starts on time."
+            options="{tvAds}" data-setting="tv_ads" data-number data-note="Saved. Schedules are planned again." />
+        <select-row title="When ads put a programme behind" help="Let it run: it finishes in its break (and runs over if it must; the next one joins in progress). Keep to the clock: it skips ahead to where it should be."
+            options="{tvMode}" data-setting="tv_mode" data-note="Saved." />
+    </section>
+    <section class="panel">
+        <h2>Adult content</h2>
+        <div class="switch-row"><div class="grow">Show adult content<div class="small muted">Off: sources marked 18+ and anything they or a playlist mark as adult stay hidden everywhere, and there's no Adult category. xe-tube's own lineup has none; it only comes from sources you add.</div></div>
+            <if cond="{s[adult]}"><button type="button" class="btn on" data-adult>On</button><else /><button type="button" class="btn" data-adult>Off</button></if></div>
+    </section>
+    <section class="panel">
+        <h2>History</h2>
+        <div class="switch-row"><div class="grow">Forget what you watched, liked and hid<div class="small muted">Everything xe-tube learned stays on this computer. Your picked categories stay.</div></div>
+            <button type="button" class="btn danger" data-forget>Forget</button></div>
+    </section>
+</div>

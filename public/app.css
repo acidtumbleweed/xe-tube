@@ -447,3 +447,18 @@ a.guide-ch:hover, a.guide-ch:focus-visible { background: var(--panel-2); outline
 .assist-form textarea { flex: 1; resize: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; text-align: left; padding: 7px 10px; border-radius: 8px; color: var(--muted); }
 .nav-btn:hover { background: var(--panel); color: var(--text); }
+
+/* Spacing that used to be inline in the page's script (views are phpxe components now). */
+.page.narrow { max-width: 1000px; }
+.page.slim { max-width: 900px; }
+.section-title { margin: 8px 0 12px; }
+.grid.spaced { margin-bottom: 30px; }
+.chips.spaced { margin-bottom: 20px; }
+.field.top { margin-top: 12px; }
+.more-wrap { text-align: center; margin-top: 26px; }
+.more-wrap:empty { display: none; }
+.acts { text-align: right; white-space: nowrap; }
+.num-col { width: 80px; }
+.table-wrap.tight { padding: 6px 10px; }
+.nav-note { padding: 6px 10px; }
+.toolbar .grow { flex: 1; }

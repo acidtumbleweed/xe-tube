@@ -1,0 +1,11 @@
+<tr data-id="{c[id]}" data-name="{c[name]}" data-off="{c[off]}">
+    <td><input type="number" min="1" max="9999" value="{c[number]}" class="num-in" data-number></td>
+    <td>{c[icon]} {c[name]}<if cond="{c[about]}"><div class="small muted">{c[about]}</div></if></td>
+    <td class="kind">{c[kindLabel]}</td>
+    <td><if cond="{c[off]}"><button type="button" class="btn small" data-toggle>Off</button><else /><button type="button" class="btn small on" data-toggle>On</button></if></td>
+    <td class="acts">
+        <a class="btn small" href="#/tv/{c[number]}">Watch</a>
+        <button type="button" class="btn small" data-edit>Edit</button>
+        <if cond="{c[mix]}"><button type="button" class="btn small danger" data-remove>Remove</button></if>
+    </td>
+</tr>

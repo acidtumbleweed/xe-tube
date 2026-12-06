@@ -1,0 +1,30 @@
+<div class="page" data-adult="{adult}">
+    <page-head><h1>Sources</h1><span class="muted">{count}</span></page-head>
+    <form class="panel" data-add data-can-pick="{canPick}">
+        <h2>Add a source</h2>
+        <p class="muted small">Anything you have the right to watch: channels, collections, playlists and feeds, or video files on this computer.</p>
+        <div class="form-grid">
+            <label class="field">Kind <select name="kind" data-kind><foreach collection="{kinds}" as="k"><option value="{k[kind]}" data-input="{k[input]}" data-about="{k[about]}">{k[label]}</option></foreach></select></label>
+            <label class="field wide"><span data-input-label></span>
+                <span class="input-row"><input name="input" required autocomplete="off" spellcheck="false"><button type="button" class="btn" data-pick hidden>Choose…</button></span>
+                <span class="help" data-about></span></label>
+            <label class="field">Name <input name="name" placeholder="Its own name" maxlength="120"></label>
+            <label class="field">Category <select name="category"><foreach collection="{catOptions}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label>
+            <label class="field" data-only="archive">Order <select name="sort"><option value="popular">Most watched</option><option value="newest">Newest</option></select></label>
+            <label class="field" data-only="peertube">Search on the site <input name="search" placeholder="Optional"></label>
+            <label class="field check" data-only="youtube"><input type="checkbox" name="live"> Live channel (streams around the clock)</label>
+            <label class="field check"><input type="checkbox" name="adult"> Adult content (18+)</label>
+        </div>
+        <div class="form-foot"><button type="submit" class="btn accent">Add and read it</button><span class="small" data-add-msg></span></div>
+    </form>
+    <div class="toolbar">
+        <input type="search" placeholder="Filter sources" data-filter>
+        <span class="grow"></span>
+        <button type="button" class="btn small" data-refresh-all>↻ Read all again</button>
+        <button type="button" class="btn small" data-restore title="Put back default sources you removed">Restore the default lineup</button>
+    </div>
+    <div class="panel table-wrap tight">
+        <table class="list"><thead><tr><th></th><th>Source</th><th>Category</th><th></th><th></th><th>Items</th><th></th></tr></thead>
+            <tbody data-rows><foreach collection="{rows}" as="s"><source-row s="{s}" /></foreach></tbody></table>
+    </div>
+</div>

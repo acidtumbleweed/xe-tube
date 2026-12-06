@@ -1,0 +1,31 @@
+<div class="tv" data-tune="{tune}">
+    <div class="tv-screen"><div class="player" data-player></div><div class="osd" data-osd hidden></div></div>
+    <div class="tv-bar">
+        <div class="tv-ch"><span class="num">{c[number]}</span><div><div class="osd-name">{c[icon]} {c[name]}</div>
+            <div class="muted small"><if cond="{live}"><span class="good-text">● Live</span><elseif cond="{when}" />{when}<else />Between programmes</if></div></div></div>
+        <div class="tv-now">
+            <if cond="{on}"><a href="#/watch/{on[id]}" class="tv-title" title="Watch it from the start">{on[title]}</a><else /><span class="muted">Up next soon</span></if>
+            <if cond="{when}"><div class="tv-prog"><span data-tv-prog></span></div></if>
+            <div class="small muted" data-tv-drift></div><div class="small muted" data-tv-note hidden></div>
+        </div>
+        <div class="tv-btns">
+            <button type="button" class="btn small" data-ch="{down}" title="Channel down (↓)">▼</button>
+            <button type="button" class="btn small" data-ch="{up}" title="Channel up (↑)">▲</button>
+            <a class="btn small" href="#/tv" title="Guide (G)">Guide</a>
+        </div>
+    </div>
+    <div class="tv-later">
+        <if cond="{later}">
+            <h2 class="row-title">Later on {c[name]}</h2>
+            <div class="later-list"><foreach collection="{later}" as="n">
+                <a class="later" href="#/watch/{n[id]}"><span class="t">{n[at]}</span><span class="nm">{n[title]}</span><span class="muted small">{n[length]}</span></a>
+            </foreach></div>
+        </if>
+    </div>
+    <template data-osd-info>
+        <div class="osd-num">{c[number]}</div>
+        <div><div class="osd-name">{c[icon]} {c[name]}</div>
+            <div><if cond="{live}"><span class="good-text">● Live</span> {on[title]}<elseif cond="{when}" />{on[title]} <span class="muted">{when}</span><else /><span class="muted">Between programmes</span></if></div>
+            <if cond="{next}"><div class="muted small">Next: {next[title]} at {next[at]}</div></if></div>
+    </template>
+</div>

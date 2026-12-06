@@ -1,0 +1,17 @@
+<div data-channel-form data-id="{c?[id]}">
+    <h2><if cond="{c}">Edit {c[name]}<else />New channel</if></h2>
+    <div class="form-grid">
+        <label class="field">Name<input data-f-name value="{c?[name]}" maxlength="120"></label>
+        <label class="field">Number<input type="number" min="0" max="9999" data-f-number value="{c?[number]}" placeholder="Next free"></label>
+        <label class="field">Order<select data-f-order><foreach collection="{orders}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label>
+    </div>
+    <if cond="{mix}">
+        <p class="muted small">It shows what any of the sources or categories offer; words (if any) narrow that to titles, tags or descriptions with one of them.</p>
+        <h3 class="small">Categories</h3>
+        <div class="chips" data-f-cats><foreach collection="{categories}" as="x"><chip-toggle c="{x}" /></foreach></div>
+        <h3 class="small">Sources</h3>
+        <div class="pick-list" data-f-sources><foreach collection="{sources}" as="x"><label class="check"><x-checkbox value="{x[id]}" checked="{x[on]}" /> {x[name]}</label></foreach></div>
+        <label class="field top">Words<input data-f-words value="{words}" placeholder="e.g. western, cowboy"></label>
+    </if>
+    <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes><if cond="{c}">Save<else />Make it</if></button></footer>
+</div>

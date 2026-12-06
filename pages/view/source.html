@@ -1,0 +1,8 @@
+<div class="page">
+    <page-head><h1>{name}</h1>
+        <if cond="{category}"><a class="chip" href="#/c/{category[slug]}">{category[label]}</a></if>
+        <span class="grow"></span>
+        <if cond="{site}"><button type="button" class="btn small" data-open="{site}">Open its site ↗</button></if>
+    </page-head>
+    <if cond="{items}"><paged-grid items="{items}" next="{next}" /><else /><empty-state>Nothing from it yet.</empty-state></if>
+</div>

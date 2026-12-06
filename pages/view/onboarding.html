@@ -1,0 +1,4 @@
+<h2>What do you like to watch?</h2>
+<p class="muted">Pick a few: they lead your home page. You can change them in Settings, and xe-tube learns from what you watch.</p>
+<div class="pick-grid"><foreach collection="{categories}" as="c"><button type="button" class="pick" data-slug="{c[slug]}"><span class="big">{c[icon]}</span>{c[label]}</button></foreach></div>
+<footer><button type="button" class="btn" data-skip>Skip</button><button type="button" class="btn accent" data-go>Start watching</button></footer>

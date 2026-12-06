@@ -3,7 +3,11 @@
 /*
  * xe-tube's front controller.
  *
- *   GET  /                                    the page (drawn by js/tube.js)
+ *   GET  /                                    the page's frame (pages/index.html); js/tube.js fills it with views:
+ *   GET  /view/{name}[/{id}]?…                a view as HTML, drawn on the server from phpxe pages/view + components
+ *        (src/Views.php: home, categories, category/{slug}?page=, live, source/{id}?page=, search?q=, watch/{id},
+ *        actions/{id}, guide?from=, tv/{number}, channels, channel-form[/{id}], sources, source-row/{id}, settings,
+ *        onboarding). Times are in the zone of the cookie `tz` (the page sets it).
  *   GET  /media/{item}                        a file from a folder source (Range requests, for seeking)
  *   GET  /api/home, /api/categories, /api/category/{slug}?page=, /api/live, /api/search?q=, /api/items/{id},
  *        /api/channel/{id}?page= (a source's own page), /api/sources, /api/due, /api/settings
@@ -35,6 +39,7 @@ use XeTube\SourceError;
 use XeTube\Sources;
 use XeTube\Taste;
 use XeTube\Tv;
+use XeTube\Views;
 
 // php -S (working on the page): files under public/ are served as they are.
 if (PHP_SAPI === 'cli-server' && ($file = realpath(__DIR__ . parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))) !== false
@@ -67,6 +72,7 @@ $sources->InstallLineup();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
 $tv = fn() => new Tv($db, $catalog(), $settings->Adult());
 $assistant = fn() => Assistant::ForApp($dataDir, $db, $sources, $tv(), $settings->Adult());
+$views = fn() => new Views(dirname(__DIR__) . '/build', $catalog, $tv, $sources, $settings, $desktop, (string)($_COOKIE['tz'] ?? ''));
 $route = fn(string $re) => preg_match($re, $path, $m) ? $m[1] : null;
 
 if ($method === 'GET' || $method === 'HEAD')
@@ -81,6 +87,16 @@ if ($method === 'GET' || $method === 'HEAD')
                     json_out(['error' => 'That file isn\'t there.'], 404);
                 session_write_close();
                 Media::Serve($file, $_SERVER['HTTP_RANGE'] ?? null);
+                exit;
+            case ($view = $route('~^/view/([a-z\-]+(?:/[^/]+)?)$~')) !== null:
+                if (!is_file(dirname(__DIR__) . '/build/view/home.php'))
+                    json_out(['error' => 'Run composer build first.'], 500);
+                if (str_starts_with($view, 'guide') || str_starts_with($view, 'tv/'))
+                    session_write_close();
+                $html = $views()->Draw(rawurldecode($view), $_GET);
+                header('Content-Type: text/html; charset=utf-8');
+                header('Cache-Control: no-store');
+                echo $html;
                 exit;
             case $path === '/api/home':
                 json_out($catalog()->Home() + ['categories' => $catalog()->Categories(), 'settings' => $settings->All()]);

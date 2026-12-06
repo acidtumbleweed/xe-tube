@@ -22,6 +22,7 @@ use XeTube\Fetch\YouTube;
 use XeTube\Tv;
 use XeTube\Assistant;
 use XeTube\AiError;
+use XeTube\Views;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -715,6 +716,58 @@ test('tv: a YouTube video that can\'t play here is checked ahead, taken out, and
     $tv()->Played($clips[2]);
     $tv()->Plan();
     ok((int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND ends_at > ?', [$news, $now]) > 0, 'once one played here, the source is back (refused videos stay out)');
+});
+
+// The page's views are phpxe pages (pages/view/) built from components/: each one drawn from real data, so a missing
+// variable or a broken component fails here, not in the browser.
+function views(Db $db, bool $adult = false, int $now = 0): Views
+{
+    global $tmp;
+    static $built = null;
+    if ($built === null)
+    {
+        $built = "$tmp/build";
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/../vendor/bin/phpxe') . ' build ' . escapeshellarg(__DIR__ . '/../pages') . ' '
+            . escapeshellarg($built) . ' --config=' . escapeshellarg(__DIR__ . '/../phpxe.json') . ' --format=php 2>&1', $out, $code);
+        if ($code !== 0)
+            throw new RuntimeException('phpxe build failed: ' . implode("\n", $out));
+    }
+    $taste = new Taste($db);
+    $settings = new Settings($db, $taste);
+    if ($adult)
+        $settings->Save(['adult' => true, 'confirm_age' => true]);
+    $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
+    return new Views($built, $catalog, fn() => new Tv($db, $catalog(), $settings->Adult(), $now ?: null), new Sources($db), $settings, false, 'America/New_York', $now ?: null);
+}
+
+test('views: every view draws from real data, escaped, with times in the person\'s zone', function () {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $db->Exec("UPDATE items SET title = 'Bread <b>&</b> \"butter\"', thumb = 'https://img.example/a''b (1).jpg' WHERE title = 'Bread'");
+    $v = views($db, false, $now);
+    $films = (int)$db->Value('SELECT number FROM channels WHERE source_id = ?', [$ids['films']]);
+    $bread = (int)$db->Value("SELECT id FROM items WHERE title LIKE 'Bread%'");
+    $mix = $tv()->Create(['name' => 'Bakery', 'words' => ['bread']]);
+    $html = [];
+    foreach (['home', 'categories', 'category/food', 'category/food?page=1', 'live', "source/{$ids['cook']}", 'search?q=bread', "watch/$bread", "actions/$bread",
+        'guide', "tv/$films", 'tv/2', 'channels', 'channel-form', "channel-form/{$mix['id']}", 'sources', "source-row/{$ids['cook']}", 'settings', 'onboarding'] as $view)
+    {
+        [$path, $query] = array_pad(explode('?', $view, 2), 2, '');
+        parse_str($query, $q);
+        $html[$view] = $v->Draw($path, $q);
+        ok(trim($html[$view]) !== '' || $view === 'category/food?page=1', "$view draws");
+    }
+    ok(str_contains($html['search?q=bread'], 'Bread &lt;b&gt;&amp;&lt;/b&gt; &quot;butter&quot;'), 'titles escaped');
+    ok(!str_contains($html['home'], "a'b (1)"), 'a picture address can\'t break out of the style attribute');
+    ok(str_contains($html['guide'], 'Film A') && str_contains($html['guide'], 'style="left:'), 'the guide places its slots');
+    $start = (new DateTimeImmutable('@' . ($now - 900)))->setTimezone(new DateTimeZone('America/New_York'))->format('g:i A');
+    ok(str_contains($html["tv/$films"], $start), "times in the person's zone ($start)");
+    ok(str_contains($html["tv/$films"], 'data-tune="{'), 'the tune data rides along');
+    ok(str_contains($html["watch/$bread"], 'data-player-item="{'), 'and how to play it');
+    ok(str_contains($html['channels'], 'Bakery') && str_contains($html['channels'], '“bread”'), 'a mix and what it shows');
+    ok(str_contains($html["channel-form/{$mix['id']}"], 'Edit Bakery'), 'the form for a channel');
+    refused(fn() => $v->Draw('category/adult', []), 'no such category');
+    ok(!str_contains($html['sources'], 'grownup') && str_contains(views($db, true, $now)->Draw('sources', []), 'grownup'), 'adult sources only while it\'s on');
+    refused(fn() => $v->Draw('nothing', []), 'No such thing');
 });
 
 test('settings: TV hours, ads and mode from their lists', function () {

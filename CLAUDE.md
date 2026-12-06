@@ -36,6 +36,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   required), look-ups (`READS`) run by xe-tube for up to `MAX_STEPS` rounds, changes (`CHANGES`) returned as proposals
   and re-checked by `Clean` in `Apply`. Never adult (category, flag, results) unless adult is on. A new power = an
   enum entry + `Clean` + `Apply`/`Read` + the system prompt + a test with `FakeAgent`.
+- **Screens are phpxe components** (prefer them always; other ways only when needed): `Views` gathers the data and
+  renders pages/view/<name> built from components/ (GET /view/…, times in the `tz` cookie's zone); tube.js inserts
+  the HTML and wires events. JS builds markup only for players, the TV clock/remote, and small `<template data-tpl>`
+  pieces in pages/index.html filled with textContent (`tpl()`). Data the JS needs rides in data attributes as JSON.
+  A bool attribute on a plain element prints "true"/"false": use `x-option`/`x-checkbox` (`{...rest}`).
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script

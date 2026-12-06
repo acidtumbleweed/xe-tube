@@ -123,8 +123,11 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `src/Tv.php` | channels, their schedules, the guide and tuning in |
 | `src/Duration.php` | running times from text and MP4 headers |
 | `src/Assistant.php` | the assistant: what it sees, its look-ups, checking and applying its proposals (`lib/XeAgent.php` = xe-agent's client) |
-| `public/index.php` | the API |
-| `public/js/tube.js` | the page |
+| `src/Views.php` | every screen drawn on the server: gathers the data and renders `pages/view/<name>` (GET /view/…) |
+| `pages/view/*.html`, `components/*.html` | the screens and their parts as phpxe templates (`composer build` → build/) |
+| `pages/index.html` | the shell, plus the small `<template data-tpl>` pieces the page fills in itself |
+| `public/index.php` | the API and /view routes |
+| `public/js/tube.js` | the page: puts views in place and wires them, the players, the TV clock and remote, the assistant |
 
 Releases: push a tag `v<version>` (the same as `phpxe-desktop.json`'s) and `.github/workflows/release.yml` builds and
 signs one file per architecture (`bin/release.sh`).

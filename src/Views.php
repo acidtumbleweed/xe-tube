@@ -1,0 +1,462 @@
+<?php
+
+namespace XeTube;
+
+use Acidtumbleweed\Phpxe\Assembly\AssemblyLoader;
+use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
+use Closure;
+
+/**
+ * The page's views, drawn on the server: phpxe pages in pages/view/ (built into build/view/) made of the components in
+ * components/, fetched by js/tube.js as HTML (GET /view/<name>). This class gets each view's data ready for its template
+ * (words, times in the person's time zone, links, percentages), so templates only place values; phpxe escapes them.
+ * What the page needs to act on (how to play an item, where a channel is) rides along in a data-* attribute as JSON.
+ */
+final class Views
+{
+    private ?AssemblyLoader $loader = null;
+    private \DateTimeZone $zone;
+
+    /**
+     * @param Closure(): Catalog $catalog
+     * @param Closure(): Tv $tv
+     */
+    public function __construct(private string $build, private Closure $catalog, private Closure $tv, private Sources $sources,
+        private Settings $settings, private bool $desktop = false, string $zone = '', private ?int $now = null)
+    {
+        $this->zone = new \DateTimeZone(in_array($zone, \DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get());
+    }
+
+    /** A view by its address (/view/<name>[/<id>]) and query; SourceError when there's no such thing. */
+    public function Draw(string $path, array $q): string
+    {
+        $page = max(0, (int)($q['page'] ?? 0));
+        if (!preg_match('~^([a-z\-]+)(?:/([^/]+))?$~', $path, $m))
+            throw new SourceError('No such thing.');
+        $arg = $m[2] ?? '';
+        return match ($m[1]) {
+            'home' => $this->Render('view/home', $this->Home()),
+            'categories' => $this->Render('view/categories', ['categories' => $this->NavCategories()]),
+            'category' => $page > 0 ? $this->Render('view/more', $this->CategoryMore($arg, $page)) : $this->Render('view/category', $this->Category($arg)),
+            'live' => $this->Render('view/live', $this->Live()),
+            'source' => $page > 0 ? $this->Render('view/more', $this->SourceMore((int)$arg, $page)) : $this->Render('view/source', $this->Source((int)$arg)),
+            'search' => $this->Render('view/search', $this->Search((string)($q['q'] ?? ''))),
+            'watch' => $this->Render('view/watch', $this->Watch((int)$arg)),
+            'actions' => $this->Render('view/actions', ['it' => $this->Actions(($this->catalog)()->Item((int)$arg))]),
+            'guide' => $this->Render('view/guide', $this->Guide(isset($q['from']) && $q['from'] !== '' ? (int)$q['from'] : null)),
+            'tv' => $this->Render('view/tv', $this->Tune((int)$arg)),
+            'channels' => $this->Render('view/channels', $this->Channels()),
+            'channel-form' => $this->Render('view/channel-form', $this->ChannelForm($arg === '' ? null : (int)$arg)),
+            'sources' => $this->Render('view/sources', $this->SourcesPage()),
+            'source-row' => $this->Render('view/source-row', ['s' => $this->SourceRow($this->sources->Get((int)$arg) ?? throw new SourceError('There\'s no such source.'), $this->SourceCategories())]),
+            'settings' => $this->Render('view/settings', $this->SettingsPage()),
+            'onboarding' => $this->Render('view/onboarding', ['categories' => array_values(array_filter(($this->catalog)()->Categories(), fn($c) => $c['slug'] !== Categories::ADULT))]),
+            default => throw new SourceError('No such thing.'),
+        };
+    }
+
+    public function Render(string $page, array $vars): string
+    {
+        $this->loader ??= new AssemblyLoader($this->build, new PhpImporter());
+        $ctx = $this->loader->Context($page);
+        foreach ($vars as $k => $v)
+            $ctx->Set($k, $v);
+        return $ctx->Render();
+    }
+
+    // region words and times
+
+    public static function Plural(int $n, string $one, string $many): string
+    {
+        return $n . ' ' . ($n === 1 ? $one : $many);
+    }
+
+    /** 1:02:03 or 4:05 ('' for nothing). */
+    public static function Clock(int|float $sec): string
+    {
+        $sec = (int)round($sec);
+        if ($sec <= 0)
+            return '';
+        $h = intdiv($sec, 3600);
+        $m = intdiv($sec % 3600, 60);
+        return ($h ? $h . ':' . str_pad((string)$m, 2, '0', STR_PAD_LEFT) : $m) . ':' . str_pad((string)($sec % 60), 2, '0', STR_PAD_LEFT);
+    }
+
+    public function Ago(int $ts): string
+    {
+        if ($ts <= 0)
+            return '';
+        $s = $this->Now() - $ts;
+        if ($s < 0)
+            return '';
+        if ($s < 3600)
+            return self::Plural(max(1, (int)round($s / 60)), 'minute', 'minutes') . ' ago';
+        if ($s < 86400)
+            return self::Plural((int)round($s / 3600), 'hour', 'hours') . ' ago';
+        if ($s < 86400 * 30)
+            return self::Plural((int)round($s / 86400), 'day', 'days') . ' ago';
+        return $this->Date($ts, $s < 86400 * 365 ? 'M j' : 'Y');
+    }
+
+    /** 9:30 PM in the person's time zone. */
+    public function Hm(int $ts): string
+    {
+        return $this->Date($ts, 'g:i A');
+    }
+
+    private function Date(int $ts, string $format): string
+    {
+        return (new \DateTimeImmutable('@' . $ts))->setTimezone($this->zone)->format($format);
+    }
+
+    private function Now(): int
+    {
+        return $this->now ?? time();
+    }
+
+    /** A URL safe inside CSS url('…') in a style attribute: no quote, bracket, backslash or space survives. */
+    private static function CssUrl(string $url): string
+    {
+        return str_replace(["'", '"', '(', ')', '\\', ' ', "\n", "\r"], ['%27', '%22', '%28', '%29', '%5C', '%20', '', ''], $url);
+    }
+
+    private static function Json(mixed $v): string
+    {
+        return json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    // endregion
+
+    // region cards
+
+    /** A catalogue card ready for item-card / item-mini / item-thumb. */
+    public function Card(array $it): array
+    {
+        $live = $it['type'] === 'live';
+        $when = $live ? 'Live now' : $this->Ago((int)$it['published']);
+        return $it + [
+            'live' => $live,
+            'logo' => $live && $it['sourceKind'] === 'm3u',
+            'ph' => $live ? '📺' : '▶',
+            'dur' => $live ? '' : self::Clock((int)$it['duration']),
+            'pct' => $it['progress'] > 0.02 ? (int)round($it['progress'] * 100) : 0,
+            'faded' => $it['watched'] && $it['progress'] < 0.05,
+            'when' => $when,
+            'meta' => implode(' · ', array_filter([$it['source'], $when])),
+        ];
+    }
+
+    private function Cards(array $items): array
+    {
+        return array_map([$this, 'Card'], $items);
+    }
+
+    // endregion
+
+    // region browsing
+
+    private function NavCategories(): array
+    {
+        return array_values(array_filter(($this->catalog)()->Categories(), fn($c) => $c['count'] > 0));
+    }
+
+    private function Home(): array
+    {
+        $d = ($this->catalog)()->Home();
+        $hero = $d['hero'] === null ? null : $this->Card($d['hero']);
+        if ($hero !== null)
+        {
+            $hero['kicker'] = $hero['live'] ? '● Live now' : Categories::Label($hero['category']);
+            $hero['heroMeta'] = $hero['source'] . ($hero['published'] ? ' · ' . $this->Ago($hero['published']) : '');
+            $hero['bg'] = "background-image:url('" . self::CssUrl(str_replace('hqdefault', 'maxresdefault', $hero['thumb'])) . "'), url('" . self::CssUrl($hero['thumb']) . "')";
+        }
+        return [
+            'hero' => $hero,
+            'rows' => array_map(fn($r) => ['items' => $this->Cards($r['items']), 'icon' => $r['icon'] ?? '', 'link' => $r['link'] ?? ''] + $r, $d['rows']),
+            'onboard' => !$this->settings->All()['onboarded'],
+        ];
+    }
+
+    private function Category(string $slug): array
+    {
+        $d = ($this->catalog)()->Category($slug);
+        return [
+            'title' => $d['title'],
+            'icon' => $d['icon'],
+            'chips' => count($d['sources']) > 1 ? $d['sources'] : [],
+            'live' => $this->Cards($d['live']),
+            'items' => $this->Cards($d['items']),
+            'next' => $d['more'] ? '/view/category/' . rawurlencode($slug) . '?page=1' : '',
+        ];
+    }
+
+    private function CategoryMore(string $slug, int $page): array
+    {
+        $d = ($this->catalog)()->Category($slug, $page);
+        return ['items' => $this->Cards($d['items']), 'next' => $d['more'] ? '/view/category/' . rawurlencode($slug) . '?page=' . ($page + 1) : ''];
+    }
+
+    private function Live(): array
+    {
+        $groups = array_map(fn($g) => ['items' => $this->Cards($g['items'])] + $g, ($this->catalog)()->LiveGuide()['groups']);
+        return ['groups' => $groups, 'count' => self::Plural(array_sum(array_map(fn($g) => count($g['items']), $groups)), 'channel', 'channels') . ' on now'];
+    }
+
+    private function Source(int $id): array
+    {
+        $d = ($this->catalog)()->Source($id);
+        return [
+            'name' => $d['name'],
+            'category' => $d['category'] ? ['slug' => $d['category'], 'label' => Categories::Label($d['category'])] : null,
+            'site' => preg_match('~^https?://~', $d['address']) ? $d['address'] : '',
+            'items' => $this->Cards($d['items']),
+            'next' => $d['more'] ? "/view/source/$id?page=1" : '',
+        ];
+    }
+
+    private function SourceMore(int $id, int $page): array
+    {
+        $d = ($this->catalog)()->Source($id, $page);
+        return ['items' => $this->Cards($d['items']), 'next' => $d['more'] ? "/view/source/$id?page=" . ($page + 1) : ''];
+    }
+
+    private function Search(string $q): array
+    {
+        $items = $this->Cards(($this->catalog)()->Search($q));
+        return ['q' => $q, 'items' => $items, 'count' => self::Plural(count($items), 'result', 'results')];
+    }
+
+    // endregion
+
+    // region watching
+
+    private function Watch(int $id): array
+    {
+        $it = ($this->catalog)()->Item($id);
+        $card = $this->Card($it);
+        $m = $it['mark'];
+        $resume = $m['length'] > 0 && $m['position'] > 30 && $m['position'] < $m['length'] * 0.92 ? (int)floor($m['position']) : 0;
+        return [
+            'it' => $card + ['categoryLabel' => Categories::Label($it['category']), 'description' => (string)$it['description']],
+            'actions' => $this->Actions($it),
+            'more' => $this->Cards($it['more']),
+            'similar' => $this->Cards($it['similar']),
+            'player' => self::Json(['id' => $it['id'], 'type' => $it['type'], 'title' => $it['title'], 'play' => $it['play'], 'embed' => $it['embed'],
+                'resume' => $resume, 'external' => self::External($it['play'] ?? [])]),
+        ];
+    }
+
+    /** The Like / Not for me / Hide buttons' state, and where it can be opened outside. */
+    private function Actions(array $it): array
+    {
+        $m = $it['mark'];
+        return ['id' => $it['id'], 'liked' => $m['liked'], 'hidden' => $m['hidden'], 'external' => self::External($it['play'] ?? [])];
+    }
+
+    /** Where an item plays on its own site ('' when nowhere). */
+    public static function External(array $p): string
+    {
+        return match ($p['kind'] ?? '') {
+            'youtube' => 'https://www.youtube.com/watch?v=' . ($p['id'] ?? ''),
+            'iframe' => str_replace(['/videos/embed/', '/embed/'], ['/w/', '/details/'], (string)($p['url'] ?? '')),
+            'hls', 'file' => (string)($p['url'] ?? ''),
+            default => '',
+        };
+    }
+
+    // endregion
+
+    // region TV
+
+    /** The guide: channels × three hours, each slot placed in % of the width; runs of short videos drawn as one block. */
+    private function Guide(?int $from): array
+    {
+        $d = ($this->tv)()->Guide($from, 3);
+        $span = $d['to'] - $d['from'];
+        $pct = fn(int $t) => max(0, min(100, ($t - $d['from']) / $span * 100));
+        $now = $d['now'];
+        $ticks = [];
+        for ($t = $d['from']; $t < $d['to']; $t += 1800)
+            $ticks[] = ['left' => round($pct($t), 3), 'label' => $this->Hm($t)];
+        $channels = [];
+        foreach ($d['channels'] as $c)
+        {
+            $blocks = [];
+            if ($c['live'] !== null)
+                $blocks[] = ['kind' => 'live', 'title' => $c['live']['title']];
+            elseif (!$c['slots'])
+                $blocks[] = ['kind' => 'empty'];
+            else
+            {
+                $groups = [];
+                foreach ($c['slots'] as $sl)
+                {
+                    $narrow = $pct($sl['endsAt']) - $pct($sl['startsAt']) < 4.5;
+                    $last = count($groups) - 1;
+                    if ($narrow && $last >= 0 && $groups[$last]['narrow'] && $groups[$last]['endsAt'] === $sl['startsAt'])
+                    {
+                        $groups[$last]['items'][] = $sl;
+                        $groups[$last]['endsAt'] = $sl['endsAt'];
+                    }
+                    else
+                        $groups[] = ['narrow' => $narrow, 'startsAt' => $sl['startsAt'], 'endsAt' => $sl['endsAt'], 'items' => [$sl]];
+                }
+                foreach ($groups as $g)
+                {
+                    $one = count($g['items']) === 1 ? $g['items'][0] : null;
+                    $blocks[] = [
+                        'kind' => 'slot',
+                        'clips' => $one === null,
+                        'on' => $g['startsAt'] <= $now && $now < $g['endsAt'],
+                        'past' => $g['endsAt'] <= $now,
+                        'left' => round($pct($g['startsAt']), 3),
+                        'width' => round($pct($g['endsAt']) - $pct($g['startsAt']), 3),
+                        'title' => $one !== null ? $one['title'] : count($g['items']) . ' short videos',
+                        'when' => $this->Hm($g['startsAt']) . ($one !== null && $one['duration'] ? ' · ' . self::Clock($one['length']) : ''),
+                        'tip' => $one !== null ? $one['title'] . ' · ' . $this->Hm($one['startsAt']) . '–' . $this->Hm($one['endsAt'])
+                            : implode("\n", array_map(fn($x) => $this->Hm($x['startsAt']) . '  ' . $x['title'], $g['items'])),
+                    ];
+                }
+            }
+            $channels[] = ['number' => $c['number'], 'icon' => $c['icon'], 'name' => $c['name'], 'blocks' => $blocks];
+        }
+        return [
+            'channels' => $channels,
+            'count' => self::Plural(count($channels), 'channel', 'channels'),
+            'day' => $this->Date($d['from'], 'D, M j'),
+            'ticks' => $ticks,
+            'from' => $d['from'], 'to' => $d['to'], 'now' => $now,
+            'earlier' => $d['from'] - 3 * 3600, 'later' => $d['from'] + 3 * 3600,
+        ];
+    }
+
+    /** Tuning in: the bar under the screen, what's later, the on-screen info, and the tune data the player runs from. */
+    private function Tune(int $number): array
+    {
+        $d = ($this->tv)()->Tune($number);
+        $on = $d['live'] ?? $d['now'];
+        return [
+            'c' => $d['channel'],
+            'live' => $d['live'] !== null,
+            'on' => $on,
+            'when' => $d['live'] ? '' : ($d['now'] ? $this->Hm($d['now']['startsAt']) . '–' . $this->Hm($d['now']['endsAt']) : ''),
+            'next' => $d['live'] || !$d['next'] ? null : ['title' => $d['next'][0]['title'], 'at' => $this->Hm($d['next'][0]['startsAt'])],
+            'later' => $d['live'] ? [] : array_map(fn($n) => ['id' => $n['id'], 'title' => $n['title'], 'at' => $this->Hm($n['startsAt']), 'length' => self::Clock($n['length'])], $d['next']),
+            'down' => $d['prev'],
+            'up' => $d['nextChannel'],
+            'tune' => self::Json($d),
+        ];
+    }
+
+    private function Channels(): array
+    {
+        $tv = ($this->tv)();
+        $tv->Sync();
+        $names = array_column($this->SourceList(), 'name', 'id');
+        $rows = array_map(fn($c) => $c + [
+            'kindLabel' => $c['kind'] === 'mix' ? ($c['madeBy'] === 'agent' ? 'Mix (assistant)' : 'Mix') : ($c['kind'] === 'live' ? 'Live stream' : 'Source'),
+            'about' => $c['kind'] === 'mix' ? $this->MixSummary($c['rules'], $names) : (string)($c['source'] ?? ''),
+            'mix' => $c['kind'] === 'mix',
+        ], $tv->All());
+        return ['channels' => $rows, 'count' => self::Plural(count($rows), 'channel', 'channels')];
+    }
+
+    private function MixSummary(array $r, array $names): string
+    {
+        $parts = [];
+        if ($r['sources'])
+            $parts[] = implode(', ', array_map(fn($id) => $names[$id] ?? '?', $r['sources']));
+        if ($r['categories'])
+            $parts[] = implode(', ', array_map([Categories::class, 'Label'], $r['categories']));
+        if ($r['words'])
+            $parts[] = '“' . implode('”, “', $r['words']) . '”';
+        $parts[] = Tv::ORDERS[$r['order']] ?? $r['order'];
+        return implode(' · ', $parts);
+    }
+
+    private function ChannelForm(?int $id): array
+    {
+        $c = $id === null ? null : (($this->tv)()->Get($id) ?? throw new SourceError('There\'s no such channel.'));
+        $mix = $c === null || $c['kind'] === 'mix';
+        $r = $c['rules'] ?? ['sources' => [], 'categories' => [], 'words' => [], 'order' => 'shuffle'];
+        $order = $r['order'] ?? ($mix ? 'shuffle' : 'source');
+        return [
+            'c' => $c,
+            'mix' => $mix,
+            'orders' => array_map(fn($k, $v) => ['value' => $k, 'label' => $v, 'selected' => $k === $order], array_keys(Tv::ORDERS), Tv::ORDERS),
+            'categories' => array_map(fn($x) => $x + ['on' => in_array($x['slug'], $r['categories'] ?? [], true)], Categories::List($this->settings->Adult())),
+            'sources' => array_map(fn($s) => $s + ['on' => in_array($s['id'], $r['sources'] ?? [], true)], $this->SourceList()),
+            'words' => implode(', ', $r['words'] ?? []),
+        ];
+    }
+
+    // endregion
+
+    // region sources and settings
+
+    /** Sources the person may see (adult ones only while adult is on): id and name. */
+    private function SourceList(): array
+    {
+        $adult = $this->settings->Adult();
+        return array_values(array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name']], array_filter($this->sources->All(), fn($s) => $adult || !$s['adult'])));
+    }
+
+    private function SourceCategories(): array
+    {
+        return Categories::List($this->settings->Adult());
+    }
+
+    private function SourcesPage(): array
+    {
+        $adult = $this->settings->Adult();
+        $all = $this->sources->All();
+        $shown = array_values(array_filter($all, fn($s) => $adult || !$s['adult']));
+        $cats = $this->SourceCategories();
+        $hidden = count($all) - count($shown);
+        return [
+            'rows' => array_map(fn($s) => $this->SourceRow($s, $cats), $shown),
+            'count' => self::Plural(count($shown), 'source', 'sources') . ($hidden ? " · $hidden adult hidden" : ''),
+            'kinds' => array_map(fn($k, $v) => ['kind' => $k, 'label' => $v[0], 'input' => $v[1], 'about' => $v[2]], array_keys(Sources::KINDS), Sources::KINDS),
+            'catOptions' => $this->CategoryOptions($cats, ''),
+            'canPick' => $this->desktop,
+            'adult' => $adult,
+        ];
+    }
+
+    private function SourceRow(array $s, array $cats): array
+    {
+        return $s + [
+            'catOptions' => $this->CategoryOptions($cats, (string)$s['category']),
+            'canLive' => $s['kind'] === 'youtube' && !empty($s['config']['channel']),
+            'kindLine' => $s['kindLabel'] . ($s['builtin'] ? ' · default lineup' : ''),
+            'count' => self::Plural($s['items'], 'item', 'items'),
+            'read' => $s['refreshedAt'] ? 'read ' . $this->Ago($s['refreshedAt']) : 'not read yet',
+            'text' => mb_strtolower($s['name'] . ' ' . $s['kindLabel'] . ' ' . $s['address']),
+            'error' => (string)($s['error'] ?? ''),
+        ];
+    }
+
+    private function CategoryOptions(array $cats, string $selected): array
+    {
+        return [['value' => '', 'label' => 'Sort each video', 'selected' => $selected === ''],
+            ...array_map(fn($c) => ['value' => $c['slug'], 'label' => $c['icon'] . ' ' . $c['label'], 'selected' => $c['slug'] === $selected], $cats)];
+    }
+
+    private function SettingsPage(): array
+    {
+        $s = $this->settings->All();
+        $cats = array_values(array_filter(Categories::List(true), fn($c) => $c['slug'] !== Categories::ADULT || $s['adult']));
+        $opt = fn(array $choices, $now, Closure $label) => array_map(fn($n) => ['value' => $n, 'label' => $label($n), 'selected' => $n === $now], $choices);
+        return [
+            's' => $s,
+            'favorites' => array_map(fn($c) => $c + ['on' => in_array($c['slug'], $s['favorites'], true)], array_values(array_filter($cats, fn($c) => $c['slug'] !== Categories::ADULT))),
+            'shown' => array_map(fn($c) => $c + ['on' => !in_array($c['slug'], $s['hiddenCategories'], true)], $cats),
+            'refresh' => $opt($s['refreshChoices'], $s['refreshHours'], fn($n) => self::Plural($n, 'hour', 'hours')),
+            'tvHours' => $opt($s['tvHoursChoices'], $s['tvHours'], fn($n) => $n >= 48 ? self::Plural(intdiv($n, 24), 'day', 'days') : self::Plural($n, 'hour', 'hours')),
+            'tvAds' => $opt($s['tvAdsChoices'], $s['tvAds'], fn($n) => $n ? "$n min an hour" : 'None'),
+            'tvMode' => $opt(['absorb', 'strict'], $s['tvMode'], fn($m) => $m === 'absorb' ? 'Let it run' : 'Keep to the clock'),
+        ];
+    }
+
+    // endregion
+}

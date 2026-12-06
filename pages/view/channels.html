@@ -1,0 +1,10 @@
+<div class="page narrow">
+    <page-head><h1>Channels</h1><span class="muted">{count}</span><span class="grow"></span>
+        <button type="button" class="btn accent" data-new>New channel</button><a class="btn" href="#/tv">Guide</a></page-head>
+    <p class="muted small">Every source is a channel. A channel of your own mixes sources, categories or words. Change a number and the
+        channel that had it takes the old one.</p>
+    <div class="table-wrap"><table class="list">
+        <thead><tr><th class="num-col">No.</th><th>Name</th><th>Kind</th><th>On the TV</th><th></th></tr></thead>
+        <tbody><foreach collection="{channels}" as="c"><channel-row c="{c}" /></foreach></tbody>
+    </table></div>
+</div>

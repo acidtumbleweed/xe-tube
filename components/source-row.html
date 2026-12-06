@@ -1,0 +1,12 @@
+<tr class:off="not {s[enabled]}" data-id="{s[id]}" data-name="{s[name]}" data-text="{s[text]}">
+    <td><x-checkbox data-f="enabled" checked="{s[enabled]}" title="On" /></td>
+    <td class="name"><a href="#/s/{s[id]}">{s[name]}</a><div class="kind">{s[kindLine]}</div>
+        <if cond="{s[error]}"><div class="err">{s[error]}</div></if>
+        <if cond="{s[onlyOnSite]}"><div class="small muted">YouTube won't play its videos in other apps: they're left off the TV.</div></if></td>
+    <td><select data-f="category"><foreach collection="{s[catOptions]}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></td>
+    <td><if cond="{s[canLive]}"><label class="field check small"><x-checkbox data-f="live" checked="{s[live]}" /> Live</label></if></td>
+    <td><label class="field check small" title="Hidden unless adult content is on"><x-checkbox data-f="adult" checked="{s[adult]}" /> 18+</label></td>
+    <td class="small muted">{s[count]}<br>{s[read]}</td>
+    <td class="acts"><button type="button" class="btn small" data-refresh title="Read it again">↻</button>
+        <button type="button" class="btn small danger" data-remove title="Remove">✕</button></td>
+</tr>

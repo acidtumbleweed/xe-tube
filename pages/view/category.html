@@ -1,0 +1,14 @@
+<div class="page">
+    <page-head><span class="big-ic">{icon}</span><h1>{title}</h1></page-head>
+    <if cond="{chips}"><div class="chips spaced"><foreach collection="{chips}" as="s"><a class="chip" href="#/s/{s[id]}">{s[name]} <span class="muted">{s[count]}</span></a></foreach></div></if>
+    <if cond="{live}">
+        <h2 class="row-title section-title">Live channels</h2>
+        <item-grid items="{live}" class="spaced" />
+    </if>
+    <if cond="{items}">
+        <if cond="{live}"><h2 class="row-title section-title">On demand</h2></if>
+        <paged-grid items="{items}" next="{next}" />
+    <elseif not cond="{live}" />
+        <empty-state>Nothing here yet.</empty-state>
+    </if>
+</div>
