@@ -12,7 +12,8 @@ app: one file that brings its own PHP.
 | | |
 |---|---|
 | ![The guide](docs/screenshots/guide.jpg) | ![Browse](docs/screenshots/browse.jpg) |
-| ![Live TV](docs/screenshots/live.jpg) | ![Sources](docs/screenshots/sources.png) |
+| ![A show's page: every season and episode](docs/screenshots/show.jpg) | ![Watching, with the show's episodes beside it](docs/screenshots/watch.jpg) |
+| ![Sources](docs/screenshots/sources.jpg) | |
 
 ## Out of the box
 
