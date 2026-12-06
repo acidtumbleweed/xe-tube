@@ -652,12 +652,13 @@ function runChannel(d) {
   const upcoming = d.next[0];
   let ctl = null;
   let breakShown = false;
+  let stopBreak = () => {};
   const showBreak = () => {
     if (breakShown) return;
     breakShown = true;
     ctl?.stop();
     ctl = null;
-    bumper(box, d.channel, upcoming);
+    stopBreak = bumper(box, d.channel, d.next);
   };
   if (!slot) {
     if (!upcoming) { playerMessage(box, 'Nothing is planned on this channel. Its source may have nothing that can be played here.'); return; }
@@ -678,6 +679,7 @@ function runChannel(d) {
       clearInterval(timer);
       ctl?.stop();
       ctl = null;
+      stopBreak();
       tune(d.channel.number);
       return;
     }
@@ -690,15 +692,131 @@ function runChannel(d) {
     if (breakShown) drawCountdown(box, end);
     drawTvProgress(d, ctl);
   }, 1000);
-  stopPlayer = () => { clearInterval(timer); ctl?.stop(); };
+  stopPlayer = () => { clearInterval(timer); ctl?.stop(); stopBreak(); };
 }
 
+/**
+ * The break before the next programme: a slowly moving screen that takes turns showing what's up next and what's on
+ * later (its picture behind, its line lit in the list), with a soft tune (`breakMusic`). Returns stop().
+ */
+const SPOT_MS = 5000;
 function bumper(box, channel, next) {
-  const b = tpl('bumper', { channel: channel.name, title: next?.title ?? 'More soon' });
-  const img = qs('img', b);
-  if (next?.thumb) img.src = next.thumb;
-  else img.remove();
+  const b = tpl('bumper', { channel: channel.name, number: String(channel.number).padStart(2, '0') });
+  const items = (next || []).slice(0, 5);
+  const list = qs('[data-later]', b);
+  const rows = items.map((x) => {
+    const li = tpl('bumper-row', { at: hm(x.startsAt), title: x.title });
+    list.append(li);
+    return li;
+  });
+  if (items.length < 2) list.remove();
+  const bgs = qsa('[data-bg]', b);
+  const spot = qs('[data-spot]', b);
+  const kicker = qs('[data-kicker]', b);
+  const title = qs('[data-spot-title]', b);
+  const count = qs('[data-count]', b);
+  let i = -1;
+  let front = 0;
+  const show = () => {
+    i = items.length ? (i + 1) % items.length : 0;
+    const x = items[i];
+    spot.classList.remove('in');
+    void spot.offsetWidth;
+    spot.classList.add('in');
+    kicker.textContent = i === 0 ? 'up next' : `later · ${hm(x.startsAt)}`;
+    title.textContent = x?.title ?? 'More soon';
+    count.hidden = i !== 0;
+    rows.forEach((r, n) => r.classList.toggle('on', n === i));
+    // Two pictures take turns, so one fades in over the other.
+    const img = bgs[front ^= 1];
+    if (x?.thumb) { img.src = x.thumb; img.onload = () => { img.classList.add('on'); bgs[front ^ 1].classList.remove('on'); }; }
+    else bgs.forEach((g) => g.classList.remove('on'));
+  };
+  show();
   box.replaceChildren(b);
+  const timer = items.length > 1 ? setInterval(show, SPOT_MS) : 0;
+  const stopMusic = breakMusic(qs('[data-note]', b));
+  return () => { clearInterval(timer); stopMusic(); };
+}
+
+/**
+ * A soft tune for breaks, made here (no recording): warm chords that change every bar and a few bell notes from the
+ * same scale over them, through a gentle echo. It's the channel's sound for the break: the same volume and mute as
+ * everything else (`applyVolume` calls `musicVolume`). Returns stop(), which fades it out.
+ */
+let musicStop = null;
+let musicVolume = () => {};
+function breakMusic(note) {
+  musicStop?.();
+  let ctx;
+  try { ctx = audio ??= new AudioContext(); ctx.resume?.(); } catch { return () => {}; }
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  const level = () => (vol.muted ? 0 : 0.11 * vol.level / 100);
+  master.gain.linearRampToValueAtTime(level(), ctx.currentTime + 2.5);
+  const tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.frequency.value = 1800;
+  const echo = ctx.createDelay(1);
+  echo.delayTime.value = 0.42;
+  const back = ctx.createGain();
+  back.gain.value = 0.32;
+  echo.connect(back).connect(echo);
+  tone.connect(master);
+  echo.connect(master);
+  master.connect(ctx.destination);
+  const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+  // Cmaj7, Am7, Fmaj7, G6 (MIDI notes); the bells pick from C major's pentatonic notes above them.
+  const chords = [[48, 55, 64, 71], [45, 52, 60, 67], [41, 53, 57, 64], [43, 50, 59, 64]];
+  const bells = [72, 74, 76, 79, 81, 84, 86, 88];
+  const beat = 60 / 66;
+  let bar = 0;
+  let at = ctx.currentTime + 0.2;
+  let step = 3;
+  const voice = (type, f, start, len, peak, out) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(peak, start + Math.min(len / 3, 1.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+    o.connect(g).connect(out);
+    o.start(start);
+    o.stop(start + len + 0.05);
+  };
+  const playBar = () => {
+    const chord = chords[bar % chords.length];
+    chord.forEach((m, n) => voice('sine', hz(m), at, beat * 4.6, n === 0 ? 0.18 : 0.1, tone));
+    for (let k = 0; k < 4; k++) {
+      if (Math.random() < 0.3) continue;
+      step = Math.max(0, Math.min(bells.length - 1, step + [-2, -1, 1, 2][Math.floor(Math.random() * 4)]));
+      const t = at + k * beat + (Math.random() < 0.3 ? beat / 2 : 0);
+      voice('triangle', hz(bells[step]), t, beat * 2.2, 0.07, tone);
+      voice('sine', hz(bells[step]), t, beat * 1.6, 0.05, echo);
+    }
+    bar++;
+    at += beat * 4;
+  };
+  // Bars are planned a little ahead; the volume is read again each time.
+  musicVolume = () => master.gain.setTargetAtTime(level(), ctx.currentTime, 0.08);
+  const timer = setInterval(() => {
+    while (at < ctx.currentTime + beat * 6) playBar();
+  }, 500);
+  while (at < ctx.currentTime + beat * 6) playBar();
+  note?.classList.add('playing');
+  const stop = () => {
+    if (musicStop !== stop) return;
+    musicStop = null;
+    musicVolume = () => {};
+    clearInterval(timer);
+    note?.classList.remove('playing');
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+    setTimeout(() => { try { master.disconnect(); } catch {} }, 1500);
+  };
+  musicStop = stop;
+  return stop;
 }
 
 function drawCountdown(box, at) {
@@ -829,6 +947,7 @@ function applyVolume() {
   if (!box) return;
   const v = qs('video', box);
   if (v) { v.volume = vol.level / 100; v.muted = vol.muted; }
+  musicVolume();
   const f = qs('iframe', box);
   if (f && /youtube/.test(f.src)) {
     const say = (func, args = []) => f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 'xt', channel: 'widget' }), '*');

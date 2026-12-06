@@ -67,6 +67,10 @@ channel gets a schedule made on your computer for the next day (Settings: 6 hour
 out, so tuning in starts whatever is on part-way through, like real TV. Old favourites come round again least recently
 aired first; new videos premiere first.
 
+Between programmes the screen shows what's **up next** with a countdown, then takes turns lighting each programme on
+later, with its picture drifting behind and a soft tune playing (made by xe-tube itself, at the TV's volume; muting
+mutes it too).
+
 - **↑ / ↓** (or Page Up / Page Down) change channel, **digits** (the number pad too) tune straight to one, **Enter**
   tunes at once, **Backspace** goes back to the last, **G** opens the guide, **I** shows what's on.
 - **← / →** (or + / −) turn the volume up and down with an on-screen bar, **M** mutes. The level is remembered.

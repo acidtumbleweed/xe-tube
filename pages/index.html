@@ -55,8 +55,15 @@
     <label class="field check"><input type="checkbox" data-age> I am 18 or older</label>
     <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes disabled>Show it</button></footer></div></template>
 <template data-tpl="player-msg"><div class="ph-msg"><div><p data-slot="text"></p><span class="ph-acts"><button type="button" class="btn" data-back>← Back</button> <button type="button" class="btn" data-open data-optional>Open in browser ↗</button></span></div></div></template>
-<template data-tpl="bumper"><div class="bumper"><img alt="" loading="lazy" data-optional>
-    <div class="bumper-body"><div class="hero-kicker"><span data-slot="channel"></span> · up next</div><h2 data-slot="title"></h2><p data-count class="muted"></p></div></div></template>
+<template data-tpl="bumper"><div class="bumper">
+    <div class="bumper-bg"><img alt="" data-bg><img alt="" data-bg></div><div class="bumper-glow"><i></i><i></i><i></i></div>
+    <div class="bumper-in">
+        <div class="bumper-body" data-spot><div class="hero-kicker"><span data-slot="channel"></span> · <span data-kicker>up next</span></div><h2 data-spot-title></h2><p data-count class="muted"></p></div>
+        <ol class="bumper-later" data-later></ol>
+    </div>
+    <div class="bumper-bar"><span class="bumper-ch" data-slot="number"></span><span class="bumper-note" data-note>♪</span></div>
+</div></template>
+<template data-tpl="bumper-row"><li><span class="t" data-slot="at"></span><span class="n" data-slot="title"></span></li></template>
 <template data-tpl="osd-digits"><div><div class="osd-num"><span data-slot="digits"></span><span class="blink">_</span></div></div></template>
 <template data-tpl="osd-error"><div><div class="osd-num" data-slot="number"></div><div data-slot="text"></div></div></template>
 <template data-tpl="updating"><span><span class="spinner"></span> <span data-slot="text"></span></span></template>
