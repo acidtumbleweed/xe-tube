@@ -394,19 +394,10 @@ function play(it, resume) {
     const v = videoEl();
     box.replaceChildren(v);
     const src = p.kind === 'local' ? '/media/' + it.id : p.url;
-    if (p.kind === 'hls' && !v.canPlayType('application/vnd.apple.mpegurl')) {
-      loadHls().then((Hls) => {
-        if (!Hls.isSupported()) { v.src = src; return; }
-        const hls = new Hls({ maxBufferLength: 30 });
-        hls.loadSource(src);
-        hls.attachMedia(v);
-        hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) playerMessage(box, 'This stream isn\'t playing. It may be off the air, or only work in its own region.', it); });
-        stopPlayer = () => hls.destroy();
-      }).catch(() => playerMessage(box, 'The stream player couldn\'t load.', it));
-    } else {
-      v.src = src;
-      v.addEventListener('error', () => playerMessage(box, 'This video can\'t be played here.', it));
-    }
+    const live = it.type === 'live' || p.kind === 'hls';
+    stopPlayer = attachStream(v, src, p.kind, () => playerMessage(box, live
+      ? 'This stream isn\'t playing. It may be off the air, or only work in its own region.'
+      : 'This video can\'t be played here.', it), live ? STREAM_WAIT : 0);
     if (resume) v.addEventListener('loadedmetadata', () => { v.currentTime = resume; }, { once: true });
     if (it.type !== 'live') {
       let last = 0;
@@ -430,6 +421,47 @@ function playerMessage(box, text, it = null) {
   if (ext) b.dataset.open = ext;
   else b.remove();
   box.replaceChildren(m);
+}
+
+/**
+ * Plays an address in a <video>. HLS goes through hls.js whenever the page can (Media Source), the browser's own player
+ * only when it can't: the desktop window's own HLS (WebKitGTK's GStreamer) can hang the whole page on a dead or odd
+ * stream, so nothing on the page could be clicked. $wait (ms, 0 = none): no picture by then = give up. Returns stop(),
+ * which also cuts the connection.
+ */
+const STREAM_WAIT = 25000;
+function attachStream(v, src, kind, fail, wait = 0) {
+  let hls = null;
+  let over = false;
+  let timer = 0;
+  const stop = () => {
+    over = true;
+    clearTimeout(timer);
+    try { hls?.destroy(); } catch {}
+    hls = null;
+    v.removeAttribute('src');
+    try { v.load(); } catch {}
+  };
+  const giveUp = () => { if (over) return; stop(); fail(); };
+  if (wait) {
+    timer = setTimeout(giveUp, wait);
+    v.addEventListener('loadeddata', () => clearTimeout(timer), { once: true });
+  }
+  const native = () => {
+    if (over) return;
+    v.addEventListener('error', giveUp, { once: true });
+    v.src = src;
+  };
+  if (kind !== 'hls') native();
+  else loadHls().then((Hls) => {
+    if (over) return;
+    if (!Hls.isSupported()) return v.canPlayType('application/vnd.apple.mpegurl') ? native() : giveUp();
+    hls = new Hls({ maxBufferLength: 30, manifestLoadingTimeOut: 15000, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 2 });
+    hls.on(Hls.Events.ERROR, (_, x) => { if (x.fatal) giveUp(); });
+    hls.loadSource(src);
+    hls.attachMedia(v);
+  }).catch(() => (v.canPlayType('application/vnd.apple.mpegurl') ? native() : giveUp()));
+  return stop;
 }
 
 let hlsPromise = null;
@@ -711,25 +743,13 @@ function playAt(box, slot, offset, d) {
   const v = videoEl();
   box.replaceChildren(v);
   const src = p.kind === 'local' ? '/media/' + slot.id : p.url;
-  let hls = null;
   const fail = () => {
     if (p.fallback) {
       tvNote('Its file didn\'t play, so this is the Archive\'s own player, from the beginning.');
       box.replaceChildren(frame(p.fallback.url, slot.title));
     } else playerMessage(box, 'This programme can\'t be played here. The next one starts on time.');
   };
-  if (p.kind === 'hls' && !v.canPlayType('application/vnd.apple.mpegurl')) {
-    loadHls().then((Hls) => {
-      if (!Hls.isSupported()) { v.src = src; return; }
-      hls = new Hls({ maxBufferLength: 30 });
-      hls.loadSource(src);
-      hls.attachMedia(v);
-      hls.on(Hls.Events.ERROR, (_, x) => { if (x.fatal) fail(); });
-    }).catch(fail);
-  } else {
-    v.src = src;
-    v.addEventListener('error', fail);
-  }
+  const stopStream = attachStream(v, src, p.kind, fail, p.kind === 'hls' ? STREAM_WAIT : 0);
   v.addEventListener('loadedmetadata', () => {
     // Where it should be by now (loading took a moment).
     const at = Math.max(0, serverNow() - slot.startsAt);
@@ -741,7 +761,7 @@ function playAt(box, slot, offset, d) {
   v.addEventListener('pause', () => { s.playing = false; });
   v.addEventListener('ended', () => { s.ended = true; s.playing = false; save(); });
   return { pos: () => s.pos, playing: () => s.playing, ended: () => s.ended, seek: (t) => { v.currentTime = t; },
-    stop: () => { save(); hls?.destroy(); v.removeAttribute('src'); v.load(); } };
+    stop: () => { save(); stopStream(); } };
 }
 
 function tvNote(text) {

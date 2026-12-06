@@ -98,6 +98,9 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   TVmaze (setting `tvmaze`, default on): only the name is sent, a match needs the same `Key` + episodic or its network =
   a source; images only from static.tvmaze.com; credit it (CC BY-SA) wherever its data shows. Show pages render the
   picked season, others lazily (`?season=`). Keep the shows tests green.
+- **Streams in a <video>** go through `attachStream` (tube.js): HLS by hls.js whenever Media Source exists, the browser's
+  own HLS only without it (the desktop window's WebKitGTK/GStreamer HLS can hang the whole page on a dead stream), a
+  `STREAM_WAIT` limit for live ones, and its stop() cuts the connection. Never set `video.src` to a stream directly.
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script
