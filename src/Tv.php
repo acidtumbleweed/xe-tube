@@ -714,13 +714,15 @@ final class Tv
             [$from, $to]) as $r)
             $slots[(int)$r['channel_id']][] = $this->SlotView($r);
         $live = $this->LiveItems();
+        $epg = $this->Epg();
         $out = [];
         foreach ($channels as $c)
         {
             $l = $live[$c['id']] ?? null;
             if ($c['kind'] === 'live' && $l === null)
                 continue;
-            $out[] = $c + ['live' => $l, 'slots' => $l !== null && $c['kind'] === 'live' ? [] : ($slots[$c['id']] ?? [])];
+            $out[] = $c + ['live' => $l, 'slots' => $l !== null && $c['kind'] === 'live' ? [] : ($slots[$c['id']] ?? []),
+                'programmes' => $l !== null && ($l['epg'] ?? '') !== '' ? $epg->Between($l['epg'], $from, $to) : []];
         }
         return ['channels' => $out, 'from' => $from, 'to' => $to, 'now' => $this->now, 'hours' => $this->Hours()];
     }
@@ -729,6 +731,11 @@ final class Tv
      * Tuning in: the channel with what's on now (its play, and where it is: `startsAt`), the next few, and how to keep
      * to the clock (mode, ads). An Archive film is played from its MP4 when it has one (a <video> can start anywhere).
      */
+    public function Epg(): Epg
+    {
+        return new Epg($this->db, $this->now);
+    }
+
     public function Tune(int $number): array
     {
         $this->Plan();
@@ -748,9 +755,12 @@ final class Tv
                 [$c['id'], $this->now]) as $n => $r)
                 $slots[] = $this->SlotView($r) + ($n < 2 ? ['play' => $this->Playable($r), 'description' => mb_substr($r['description'], 0, 600)] : []);
         $now = $slots && $slots[0]['startsAt'] <= $this->now ? array_shift($slots) : null;
+        // A live stream's programme guide, when it has one: what's on now (it also drives the bar's progress) and next.
+        $epg = $live !== null && ($live['epg'] ?? '') !== '' ? ($this->Epg()->NowNext([$live['epg']])[Epg::Key($live['epg'])] ?? null) : null;
         return [
             'channel' => $c,
             'live' => $live,
+            'programme' => $epg,
             'now' => $now,
             'next' => $slots,
             'serverTime' => $this->now,

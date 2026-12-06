@@ -7,6 +7,7 @@
 use XeTube\Catalog;
 use XeTube\Categories;
 use XeTube\Db;
+use XeTube\Epg;
 use XeTube\Fetch\Folder;
 use XeTube\Fetch\M3u;
 use XeTube\Fetch\Rss;
@@ -1089,6 +1090,40 @@ test('live filters: a playlist page by region, country and status, sorted by cou
     refused(fn() => $cat->LiveList('nope'), 'no such category');
 });
 
+test('programme guides: a playlist\'s XMLTV guide gives its streams now and next, on tiles, the TV and the guide', function () use (&$web, &$asked) {
+    [$db, $ids, $tv] = tvStocked();
+    $t0 = time() - time() % 1800;
+    $at = fn(int $t) => gmdate('YmdHis', $t) . ' +0000';
+    $xml = '<?xml version="1.0"?><tv><channel id="Alpha.fr"><display-name>Alpha</display-name></channel>'
+        . '<programme channel="Alpha.fr" start="' . $at($t0 - 1800) . '" stop="' . $at($t0 + 1800) . '"><title>Morning News</title><sub-title>Part 1</sub-title><desc>The day so far.</desc></programme>'
+        . '<programme channel="alpha.fr" start="' . gmdate('YmdHis', $t0 + 1800 + 3600) . ' +0100" stop="' . $at($t0 + 5400) . '"><title>Cooking</title></programme>'
+        . '<programme channel="Other.us" start="' . $at($t0) . '" stop="' . $at($t0 + 3600) . '"><title>Not ours</title></programme>'
+        . '<programme channel="Alpha.fr" start="' . $at($t0 - 86400) . '" stop="' . $at($t0 - 86400 + 3600) . '"><title>Yesterday</title></programme></tv>';
+    $web = ['https://tv.example/list.m3u' => "#EXTM3U x-tvg-url=\"https://guide.example/epg.xml.gz\"\n#EXTINF:-1 tvg-id=\"Alpha.fr@SD\" group-title=\"News\",Alpha\nhttps://tv.example/a.m3u8\n#EXTINF:-1 group-title=\"News\",Bravo\nhttps://tv.example/b.m3u8\n",
+        'https://guide.example/epg.xml.gz' => gzencode($xml)];
+    $s = new Sources($db);
+    $sid = $s->Add('m3u', 'https://tv.example/list.m3u')['id'];
+    $s->Refresh($sid);
+    same('https://guide.example/epg.xml.gz', $s->Get($sid)['config']['guide_url'], 'the guide the header names');
+    same(['Cooking', 'Morning News'], array_column($db->All('SELECT title FROM epg ORDER BY title'), 'title'), 'only our channel, only around now (an hour ahead in +0100 = the same slot)');
+    $nn = (new Epg($db))->NowNext(['Alpha.fr@SD']);
+    same(['Morning News', 'Part 1', 'Cooking'], [$nn['alpha.fr']['now']['title'], $nn['alpha.fr']['now']['subtitle'], $nn['alpha.fr']['next']['title']], 'now and next');
+    $asked = [];
+    $s->Refresh($sid);
+    ok(!in_array('https://guide.example/epg.xml.gz', $asked, true), 'not read again before it\'s due');
+    $html = (new Views(__DIR__ . '/../build', fn() => new Catalog($db, new Taste($db)), fn() => new Tv($db, new Catalog($db, new Taste($db))), $s, new Settings($db, new Taste($db))))->Draw('source/' . $sid, []);
+    ok(str_contains($html, 'Now: Morning News'), 'the tile says what\'s on');
+    $item = (int)$db->Value("SELECT id FROM items WHERE title = 'Alpha'");
+    $live = new Tv($db, new Catalog($db, new Taste($db)), false, time());
+    $live->LiveGuide($item, true);
+    $number = (int)$db->Value("SELECT number FROM channels WHERE name = 'Alpha'");
+    same('Morning News', $live->Tune($number)['programme']['now']['title'], 'the TV knows the programme');
+    $row = array_values(array_filter($live->Guide()['channels'], fn($c) => $c['number'] === $number))[0];
+    same(['Morning News', 'Cooking'], array_column($row['programmes'], 'title'), 'the guide lays them out');
+    same(null, Epg::Time('nope'), 'a bad time');
+    same(gmmktime(18, 30, 0, 12, 6, 2026), Epg::Time('20261206193000 +0100'), 'zones');
+});
+
 test('tv: renumber every channel by category, kind or name; off ones last', function () {
     [$db, $ids, $tv] = tvStocked();
     $t = $tv();
@@ -1217,6 +1252,10 @@ test('views: the YouTube page lists your channels with how each is on the TV, an
     ok(str_contains($html, 'data-subscribe'), 'one to subscribe to');
     ok(str_contains($html, 'https://yt3.ggpht.com/a=s88') && !str_contains($html, 'evil.example'), 'pictures only from YouTube');
     ok(str_contains($html, 'In a new pool…') && str_contains($html, '<option value="own" selected'), 'how it is on the TV');
+    // Drawn again after a subscribe: the same results even when YouTube answers nothing this time.
+    $web = ['https://www.youtube.com/results' => [500, '']];
+    $again = (new Views(__DIR__ . '/../build', fn() => new Catalog($db, new Taste($db)), $tv, new Sources($db), new Settings($db, new Taste($db))))->Draw('youtube', ['q' => 'Bread ']);
+    ok(str_contains($again, 'data-subscribe') && str_contains($again, 'Cooks'), 'the search is kept');
 });
 
 test('iptv-org: off by default; its category and country playlists, once each', function () use (&$web) {

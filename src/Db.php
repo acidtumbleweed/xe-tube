@@ -27,7 +27,7 @@ namespace XeTube;
  */
 final class Db
 {
-    public const VERSION = 6;
+    public const VERSION = 7;
     private \SQLite3 $db;
 
     public function __construct(string $file)
@@ -168,6 +168,28 @@ final class Db
                     url TEXT PRIMARY KEY,
                     status TEXT NOT NULL,
                     checked_at INTEGER NOT NULL
+                );
+                SQL);
+        if ($have < 7)
+            // IPTV programme guides (`Epg`): programmes by guide channel key, and when each guide was read.
+            $this->db->exec(<<<SQL
+                CREATE TABLE IF NOT EXISTS epg (
+                    channel TEXT NOT NULL,
+                    starts_at INTEGER NOT NULL,
+                    ends_at INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    subtitle TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT '',
+                    guide TEXT NOT NULL,
+                    PRIMARY KEY (channel, starts_at)
+                );
+                CREATE INDEX IF NOT EXISTS epg_guide ON epg (guide);
+                CREATE TABLE IF NOT EXISTS epg_reads (
+                    url TEXT PRIMARY KEY,
+                    read_at INTEGER NOT NULL,
+                    programmes INTEGER NOT NULL DEFAULT 0,
+                    error TEXT NOT NULL DEFAULT ''
                 );
                 SQL);
         $this->db->exec('PRAGMA user_version = ' . self::VERSION);

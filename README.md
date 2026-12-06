@@ -101,6 +101,13 @@ bury the guide. Its streams are in Live TV and search, and **Channels → Add li
 channel yet, with a search box, a category and a playlist filter, **Tick all shown** and up to 500 at a time. A picked
 stream becomes a channel after the last one; **Remove** takes it off again.
 
+**What's on (programme guides).** A playlist can name an XMLTV programme guide in its header (iptv-org's do) and
+each stream its channel in it. xe-tube reads that guide when the playlist is read (at most every 12 hours; big guides
+are read piece by piece) and keeps the next day and a half for your streams. Where a stream has a match, its tile says
+**Now: …** (hover for what's next), the TV bar shows the programme with its times, progress and what's next, and the
+guide lays its programmes out like any other channel's. Guides are made by third parties and cover some countries far
+better than others: a stream without a match shows "Live" as before.
+
 **Live TV** has a row per category with its first 24 channels and how many there are; **See all** (or **Every
 channel**) opens the whole list as a grid, 60 at a time with Show more. The region, country, status and sort choice
 at the top of the page applies to the rows, the full lists and the playlist pages alike, and is remembered.

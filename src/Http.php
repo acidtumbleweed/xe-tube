@@ -78,6 +78,50 @@ final class Http
         return ['status' => $status, 'body' => $body];
     }
 
+    /**
+     * A GET saved to $file (for big answers, like a programme guide): 2xx only, at most $max bytes, else SourceError.
+     * Tests: `$transport` too.
+     */
+    public static function Download(string $url, string $file, int $max, int $timeout = 60): void
+    {
+        if (!preg_match('~^https?://[^/\s]+~i', $url))
+            throw new SourceError('Only http:// and https:// addresses can be read.');
+        $headers = ['User-Agent: ' . self::AGENT];
+        if (self::$transport !== null)
+        {
+            $r = (self::$transport)($url, $headers);
+            if ($r['status'] < 200 || $r['status'] >= 300)
+                throw new SourceError(($r['status'] ? "The server answered {$r['status']}" : 'No answer') . ': ' . self::Short($url));
+            file_put_contents($file, $r['body']);
+            return;
+        }
+        $http = ['method' => 'GET', 'header' => implode("\r\n", $headers), 'timeout' => $timeout, 'ignore_errors' => true,
+            'follow_location' => 1, 'max_redirects' => 5, 'protocol_version' => 1.1];
+        if (($proxy = self::Proxy($url)) !== null)
+            $http += ['proxy' => $proxy, 'request_fulluri' => str_starts_with(strtolower($url), 'http:')];
+        $ssl = ['verify_peer' => true, 'verify_peer_name' => true];
+        if (is_file((string)getenv('SSL_CERT_FILE')))
+            $ssl['cafile'] = getenv('SSL_CERT_FILE');
+        $h = @fopen($url, 'r', false, stream_context_create(['http' => $http, 'ssl' => $ssl]));
+        if ($h === false)
+            throw new SourceError('No answer: ' . self::Short($url));
+        $status = 0;
+        foreach (stream_get_meta_data($h)['wrapper_data'] ?? [] as $line)
+            if (preg_match('~^HTTP/\S+\s+(\d{3})~', (string)$line, $m))
+                $status = (int)$m[1];
+        if ($status < 200 || $status >= 300)
+        {
+            fclose($h);
+            throw new SourceError(($status ? "The server answered $status" : 'No answer') . ': ' . self::Short($url));
+        }
+        $out = fopen($file, 'w');
+        $n = stream_copy_to_stream($h, $out, $max + 1);
+        fclose($h);
+        fclose($out);
+        if ($n === false || $n > $max)
+            throw new SourceError('That answer is too big to read: ' . self::Short($url));
+    }
+
     /** JSON from a GET, as an array. */
     public static function Json(string $url): array
     {

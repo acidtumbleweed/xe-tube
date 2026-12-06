@@ -337,6 +337,8 @@ final class Sources
                 'folder' => Folder::Fetch($s['config']),
             };
             $this->Store($s, $r['items']);
+            if ($s['kind'] === 'm3u')
+                $this->ReadGuide($id, (string)($s['config']['guide'] ?? '') ?: (string)($r['guide'] ?? ''));
             $this->shows->Retag($id);
             if ($s['kind'] === 'archive')
                 $this->shows->ExpandDue($id);
@@ -350,6 +352,51 @@ final class Sources
             $this->db->Exec('UPDATE sources SET refreshed_at = ?, error = ? WHERE id = ?', [time(), 'It couldn\'t be read: ' . $e->getMessage(), $id]);
         }
         return $this->Get($id);
+    }
+
+    /**
+     * YouTube's channel search, kept for `SEARCH_KEEP` (the last few queries, setting `yt_searches`): the page is drawn
+     * again after each subscribe or move, and a fresh search can come back short or fail, which emptied the results.
+     * A failed search falls back to what was found before.
+     */
+    public const SEARCH_KEEP = 1800;
+    public function SearchYouTube(string $q, int $limit = 20): array
+    {
+        $key = mb_strtolower(trim($q));
+        $kept = $this->db->Setting('yt_searches', []);
+        $kept = is_array($kept) ? $kept : [];
+        $hit = $kept[$key] ?? null;
+        if ($hit && $hit['at'] > time() - self::SEARCH_KEEP && $hit['results'])
+            return $hit['results'];
+        try
+        {
+            $results = YouTube::SearchChannels($q, $limit);
+        }
+        catch (SourceError $e)
+        {
+            if ($hit && $hit['results'])
+                return $hit['results'];
+            throw $e;
+        }
+        if (!$results && $hit && $hit['results'])
+            return $hit['results'];
+        unset($kept[$key]);
+        $kept[$key] = ['at' => time(), 'results' => $results];
+        $this->db->SetSetting('yt_searches', array_slice($kept, -8, null, true));
+        return $results;
+    }
+
+    /**
+     * A playlist's programme guide (`Epg`): the one it names, read when due; where it is is kept in its config
+     * (`guide_url`) for the Sources page. A guide that fails never fails the playlist.
+     */
+    private function ReadGuide(int $id, string $url): void
+    {
+        $s = $this->Get($id);
+        if ($url !== '' && ($s['config']['guide_url'] ?? '') !== $url)
+            $this->db->Exec('UPDATE sources SET config = ? WHERE id = ?', [json_encode(['guide_url' => $url] + $s['config'], JSON_UNESCAPED_SLASHES), $id]);
+        if ($url !== '')
+            (new Epg($this->db))->Update($url);
     }
 
     /**
@@ -437,8 +484,8 @@ final class Sources
     }
 
     /** Once after the categories changed (`Categories::VERSION`): every source's items are sorted again, from what's stored. */
-    /** Playlists read before entries carried their country and marks: read again once (soon, by `Due`). */
-    public const PLAYLISTS_VERSION = 2;
+    /** Playlists read before entries carried their country, marks and guide channel (v3): read again once (soon, by `Due`). */
+    public const PLAYLISTS_VERSION = 3;
 
     public function ReadPlaylistsAgain(): void
     {

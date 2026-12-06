@@ -9,9 +9,12 @@
     </div>
     <div class="tv-bar">
         <div class="tv-ch"><span class="num">{c[number]}</span><div><div class="osd-name">{c[icon]} {c[name]}</div>
-            <div class="muted small"><if cond="{live}"><span class="good-text">● Live</span><elseif cond="{when}" />{when}<else />Between programmes</if></div></div></div>
+            <div class="muted small"><if cond="{live}"><span class="good-text">● Live</span><if cond="{prog}"> · <span data-prog-when>{prog[when]}</span></if><elseif cond="{when}" />{when}<else />Between programmes</if></div></div></div>
         <div class="tv-now">
-            <if cond="{on}"><a href="#/watch/{on[id]}" class="tv-title" title="Watch it from the start">{on[title]}</a><else /><span class="muted">Up next soon</span></if>
+            <if cond="{prog}"><span class="tv-title" data-prog-title title="From the channel's programme guide">{prog[title]}</span>
+                <div class="tv-prog"><span data-tv-prog></span></div>
+                <div class="small muted" data-prog-next><if cond="{progNext}">Next: {progNext[title]} at {progNext[at]}</if></div>
+            <elseif cond="{on}" /><a href="#/watch/{on[id]}" class="tv-title" title="Watch it from the start">{on[title]}</a><else /><span class="muted">Up next soon</span></if>
             <if cond="{when}"><div class="tv-prog"><span data-tv-prog></span></div></if>
             <div class="small muted" data-tv-drift></div><div class="small muted" data-tv-note hidden></div>
         </div>
@@ -36,7 +39,8 @@
     <template data-osd-info>
         <div class="osd-num">{c[number]}</div>
         <div><div class="osd-name">{c[icon]} {c[name]}</div>
-            <div><if cond="{live}"><span class="good-text">● Live</span> {on[title]}<elseif cond="{when}" />{on[title]} <span class="muted">{when}</span><else /><span class="muted">Between programmes</span></if></div>
-            <if cond="{next}"><div class="muted small">Next: {next[title]} at {next[at]}</div></if></div>
+            <div><if cond="{live}"><span class="good-text">● Live</span> {on[title]}<if cond="{prog}"><div>{prog[title]} <span class="muted">{prog[when]}</span></div></if><elseif cond="{when}" />{on[title]} <span class="muted">{when}</span><else /><span class="muted">Between programmes</span></if></div>
+            <if cond="{next}"><div class="muted small">Next: {next[title]} at {next[at]}</div></if>
+            <if cond="{progNext}"><div class="muted small">Next: {progNext[title]} at {progNext[at]}</div></if></div>
     </template>
 </div>

@@ -34,10 +34,20 @@ final class M3u
         // A country's playlist (iptv-org's countries/gb.m3u) says every stream's country.
         $url = (string)($config['url'] ?? '');
         $country = preg_match('~/countries/([a-z]{2})\.m3u8?$~i', $url, $m) ? $m[1] : '';
-        return ['items' => self::Parse(Http::Get($url), $country), 'name' => null];
+        $text = Http::Get($url);
+        return ['items' => self::Parse($text, $country), 'name' => null, 'guide' => self::Guide($text)];
     }
 
-    /** @return list<array> */
+    /** The programme guide (XMLTV) the playlist's header names (x-tvg-url or url-tvg; the first of a list), or ''. */
+    public static function Guide(string $text): string
+    {
+        $head = strtok(preg_replace('~^\xEF\xBB\xBF~', '', $text), "\r\n");
+        if ($head === false || stripos($head, '#EXTM3U') !== 0 || !preg_match('~(?:x-tvg-url|url-tvg)="([^"]+)"~i', $head, $m))
+            return '';
+        $url = trim(preg_split('~[,\s]+~', $m[1])[0]);
+        return preg_match('~^https?://~i', $url) ? $url : '';
+    }
+
     /**
      * Each entry with its address; play also carries `country` (tvg-country, the code in a tvg-id "Name.uk@HD", or the
      * playlist's), `geo` and `part` (iptv-org's "[Geo-blocked]" and "[Not 24/7]" after the name, taken off it).
@@ -92,7 +102,7 @@ final class M3u
                 'description' => $group,
                 'thumb' => preg_match('~^https?://~i', $attrs['tvg-logo'] ?? '') ? $attrs['tvg-logo'] : '',
                 'play' => ['kind' => preg_match('~\.m3u8(\?|$)~i', $line) || !$file ? 'hls' : 'file', 'url' => $line]
-                    + array_filter(['country' => $code, 'geo' => in_array('geo-blocked', $flags, true), 'part' => in_array('not 24/7', $flags, true)]),
+                    + array_filter(['country' => $code, 'epg' => trim((string)($attrs['tvg-id'] ?? '')), 'geo' => in_array('geo-blocked', $flags, true), 'part' => in_array('not 24/7', $flags, true)]),
                 'duration' => 0,
                 'published' => 0,
                 'labels' => $group !== '' ? preg_split('~;~', $group) : [],

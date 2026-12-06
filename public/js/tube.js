@@ -711,6 +711,7 @@ function runChannel(d) {
   if (!box) return;
   if (d.live) {
     play({ ...d.live, type: 'live' }, 0, true);
+    if (d.programme?.now) liveProgramme(d);
     return;
   }
   const slot = d.now;
@@ -952,6 +953,31 @@ function playAt(box, slot, offset, d) {
 function tvNote(text) {
   const el = qs('[data-tv-note]');
   if (el) { el.textContent = text; el.hidden = false; }
+}
+
+/** A live stream with a programme guide: the bar's progress follows the programme, and moves on to the next one. */
+function liveProgramme(d) {
+  let p = d.programme.now;
+  let next = d.programme.next;
+  const draw = () => {
+    const t = serverNow();
+    if (t >= p.endsAt && next) {
+      p = next;
+      next = null;
+      const title = qs('[data-prog-title]');
+      if (title) title.textContent = p.title;
+      const when = qs('[data-prog-when]');
+      if (when) when.textContent = hm(p.startsAt) + '–' + hm(p.endsAt);
+      const nx = qs('[data-prog-next]');
+      if (nx) nx.textContent = '';
+    }
+    const bar = qs('[data-tv-prog]');
+    if (bar) bar.style.width = Math.max(0, Math.min(100, (t - p.startsAt) / (p.endsAt - p.startsAt) * 100)).toFixed(2) + '%';
+  };
+  draw();
+  const timer = setInterval(draw, 15000);
+  const prev = stopPlayer;
+  stopPlayer = () => { clearInterval(timer); prev(); };
 }
 
 function drawTvProgress(d, ctl) {
@@ -1439,7 +1465,13 @@ async function sourcesView() {
 // region YouTube
 
 // The YouTube page (#/youtube[/<words>]): search for channels, subscribe, and say how each goes on the TV.
-async function youtubeView(q) {
+/** The YouTube page drawn again in place (after a subscribe or a move): the same search (kept on the server), the same scroll. */
+async function redrawYouTube(q) {
+  const top = main.scrollTop;
+  await youtubeView(q, true);
+  main.scrollTop = Math.min(top, main.scrollHeight);
+}
+async function youtubeView(q, again = false) {
   const el = await draw('/view/youtube' + (q ? '?q=' + encodeURIComponent(q) : ''));
   if (!el) return;
   const form = qs('[data-yt-search]', el);
@@ -1448,7 +1480,7 @@ async function youtubeView(q) {
     const words = form.q.value.trim();
     location.hash = '#/youtube' + (words ? '/' + encodeURIComponent(words) : '');
   };
-  if (!q) form.q.focus();
+  if (!q && !again) form.q.focus();
   // "In a new pool…" asks for its name; null = they changed their mind.
   const how = (select) => {
     if (select.value !== 'new') return select.value;
@@ -1457,14 +1489,14 @@ async function youtubeView(q) {
   };
   const place = async (select, source) => {
     const tv = how(select);
-    if (tv === null) { youtubeView(q); return; }
+    if (tv === null) { redrawYouTube(q); return; }
     try {
       const r = await post('/api/youtube/place', { source: Number(source), tv });
       toast(r.placed);
     } catch (err) { toast(err.message, true); }
-    // Pools may have come or gone: draw it again, keeping the filter.
+    // Pools may have come or gone: draw it again, keeping the filter and the place on the page.
     const words = qs('[data-yt-filter]', el).value;
-    await youtubeView(q);
+    await redrawYouTube(q);
     const f = qs('[data-yt-filter]', main);
     if (f && words) { f.value = words; f.oninput(); }
   };
@@ -1483,7 +1515,7 @@ async function youtubeView(q) {
     try {
       const r = await post('/api/youtube/subscribe', { channel: card.dataset.channel, name: card.dataset.name, category: qs('[data-category]', card).value, tv });
       toast(r.source.error ? `Added ${r.source.name}, but: ${r.source.error}` : `Subscribed to ${r.source.name}: ${plural(r.source.items, 'video', 'videos')}. ${r.placed}`, !!r.source.error);
-      await youtubeView(q);
+      await redrawYouTube(q);
     } catch (err) { toast(err.message, true); b.disabled = false; b.textContent = 'Subscribe'; }
   });
   const filter = qs('[data-yt-filter]', el);

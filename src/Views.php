@@ -151,6 +151,7 @@ final class Views
             'faded' => $it['watched'] && $it['progress'] < 0.05,
             'when' => $when,
             'meta' => implode(' · ', array_filter([$it['source'], $when])),
+            'onNow' => '',
             'place' => $live && ($it['country'] ?? '') !== '' ? ['flag' => Regions::Flag($it['country']), 'code' => strtoupper($it['country']), 'name' => Regions::Name($it['country'])] : null,
             'state' => $live ? self::StreamState($it) : null,
         ];
@@ -164,10 +165,28 @@ final class Views
         return !empty($it['geo']) ? ['key' => 'geo', 'label' => 'Geo-blocked'] : null;
     }
 
-    /** Tiles; a playlist's stream also gets its box for the guide (`guide`: on, number). */
+    /**
+     * Tiles; a playlist's stream also gets its box for the guide (`guide`: on, number), and what it's showing when its
+     * programme guide says (`Epg`: "Now: …" in place of "Live now", the next one in `onNext`).
+     */
     private function Cards(array $items): array
     {
         $cards = array_map([$this, 'Card'], $items);
+        $keys = array_filter(array_map(fn($c) => $c['live'] ? (string)($c['epg'] ?? '') : '', $cards));
+        if ($keys)
+        {
+            $nn = ($this->tv)()->Epg()->NowNext($keys);
+            foreach ($cards as &$c)
+            {
+                $p = $c['live'] && ($c['epg'] ?? '') !== '' ? ($nn[Epg::Key($c['epg'])] ?? null) : null;
+                if ($p === null || $p['now'] === null)
+                    continue;
+                $c['when'] = 'Now: ' . $p['now']['title'];
+                $c['meta'] = implode(' · ', array_filter([$c['source'], $c['when']]));
+                $c['onNow'] = $p['now']['title'] . ' (until ' . $this->Hm($p['now']['endsAt']) . ')' . ($p['next'] ? "\nNext: {$p['next']['title']} at " . $this->Hm($p['next']['startsAt']) : '');
+            }
+            unset($c);
+        }
         $sids = array_unique(array_map(fn($c) => $c['sourceId'], array_filter($cards, fn($c) => $c['logo'])));
         if (!$sids)
             return $cards;
@@ -574,7 +593,22 @@ final class Views
         foreach ($d['channels'] as $c)
         {
             $blocks = [];
-            if ($c['live'] !== null)
+            if ($c['live'] !== null && $c['programmes'])
+                // A live stream whose guide is known: its programmes, like a scheduled channel's slots.
+                foreach ($c['programmes'] as $p)
+                    $blocks[] = [
+                        'kind' => 'slot', 'clips' => false,
+                        'on' => $p['startsAt'] <= $now && $now < $p['endsAt'],
+                        'past' => $p['endsAt'] <= $now,
+                        'left' => round($pct($p['startsAt']), 3),
+                        'width' => round($pct($p['endsAt']) - $pct($p['startsAt']), 3),
+                        'title' => $p['title'],
+                        'when' => $this->Hm($p['startsAt']),
+                        'range' => $this->Hm($p['startsAt']) . ' – ' . $this->Hm($p['endsAt']),
+                        'thumb' => (string)$c['live']['thumb'],
+                        'info' => trim(implode("\n", array_filter([$p['subtitle'], $p['category'], $p['description']]))) ?: $c['live']['source'],
+                    ];
+            elseif ($c['live'] !== null)
                 $blocks[] = ['kind' => 'live', 'title' => $c['live']['title'], 'range' => 'Live now', 'thumb' => (string)$c['live']['thumb'], 'info' => $c['live']['source']];
             elseif (!$c['slots'])
                 $blocks[] = ['kind' => 'empty'];
@@ -629,10 +663,14 @@ final class Views
     {
         $d = ($this->tv)()->Tune($number);
         $on = $d['live'] ?? $d['now'];
+        $p = $d['programme'];
         return [
             'c' => $d['channel'],
             'live' => $d['live'] !== null,
             'on' => $on,
+            // A live stream's programme from its guide.
+            'prog' => $p && $p['now'] ? ['title' => $p['now']['title'], 'sub' => $p['now']['subtitle'], 'when' => $this->Hm($p['now']['startsAt']) . '–' . $this->Hm($p['now']['endsAt'])] : null,
+            'progNext' => $p && $p['next'] ? ['title' => $p['next']['title'], 'at' => $this->Hm($p['next']['startsAt'])] : null,
             'when' => $d['live'] ? '' : ($d['now'] ? $this->Hm($d['now']['startsAt']) . '–' . $this->Hm($d['now']['endsAt']) : ''),
             'next' => $d['live'] || !$d['next'] ? null : ['title' => $d['next'][0]['title'], 'at' => $this->Hm($d['next'][0]['startsAt'])],
             'later' => $d['live'] ? [] : array_map(fn($n) => ['id' => $n['id'], 'title' => $n['title'], 'at' => $this->Hm($n['startsAt']), 'length' => self::Clock($n['length'])], $d['next']),
@@ -792,7 +830,7 @@ final class Views
         {
             try
             {
-                foreach (YouTube::SearchChannels($q, 20) as $c)
+                foreach ($this->sources->SearchYouTube($q, 20) as $c)
                 {
                     if (!$adult && Categories::LooksAdult($c['name'] . ' ' . $c['about']))
                         continue;

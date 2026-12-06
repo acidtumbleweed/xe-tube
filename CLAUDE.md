@@ -75,7 +75,9 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   "movie/film" in the title), `Members('movies')` = the Movies page/tile and mixes by category; home rows show a
   category's own items. General sorting (`Classify`) never picks a film genre unless the item reads as a film. Changing
   words or rules = bump `Categories::VERSION` (every source sorted again once at start, `Sources::SortAgain`).
-- **YouTube page** (#/youtube, `Views::YouTubePage`, `YouTube::SearchChannels` (pictures only from yt3.ggpht/
+- **YouTube page** (#/youtube, `Views::YouTubePage`, searches through `Sources::SearchYouTube` (kept `SEARCH_KEEP`,
+  a failed or empty search falls back to the kept one: the page is redrawn after every subscribe/move, `redrawYouTube`
+  keeps the scroll), `YouTube::SearchChannels` (pictures only from yt3.ggpht/
   googleusercontent)): subscribe = POST /api/youtube/subscribe (`Sources::Add` + `Tv::Place`), placing = POST
   /api/youtube/place. `Tv::Place(source, own|pool:<id>|new:<name>|off)`: one pool at a time, own channel off while
   pooled, an emptied pool deleted; `Placement()` reads it back.
@@ -101,6 +103,12 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   (`Catalog::LiveList`, a paged grid, view `live-list`); both take the same filter. Changing the filter drops kept
   live/s/c pages, so Back never shows a list drawn with the old one. Playlists read before marks existed are read again once
   (`Sources::ReadPlaylistsAgain`, setting `playlists_version`).
+- **Programme guides** (`Epg`, tables `epg`/`epg_reads`): an m3u's header guide (`M3u::Guide`: x-tvg-url/url-tvg; kept
+  as config `guide_url`, a `guide` in config wins) read in `Sources::Refresh` by `Epg::Update` (due every `EVERY`, per
+  URL, `Http::Download` to a temp file ≤ `MAX_BYTES`, `Read` = XMLReader one element at a time, gzip or not, only keys
+  some stream wants (play.epg = tvg-id; `Key` drops "@feed", lowercases), `BEHIND`..`AHEAD`). Shown by `Views::Cards`
+  (one `NowNext` per page: "Now: …"), `Tv::Tune` `programme` (bar + tube.js `liveProgramme`) and `Tv::Guide`
+  `programmes` (blocks). A failing guide never fails the playlist. Keep the guide test green.
 - **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
   episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when
   episodic or ≥2 videos with different own titles; bump `Shows::VERSION` when the rules change: all re-tagged on start).

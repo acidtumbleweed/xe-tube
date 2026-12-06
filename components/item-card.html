@@ -1,6 +1,6 @@
 <a class="card" class:watched="{it[faded]}" href="#/watch/{it[id]}" data-thumb="{it[thumb]}" data-src="{it[sourceId]}" data-src-name="{it[source]}">
     <item-thumb it="{it}" />
     <div class="card-title">{it[title]}</div>
-    <div class="card-meta">{it[meta]}</div>
+    <div class="card-meta" title="{it[onNow]}">{it[meta]}</div>
     <if cond="{it[guide]}"><span class="guide-box" role="checkbox" tabindex="0" aria-checked="{it[guide][on]}" title="{it[guide][title]}" data-guide-box="{it[id]}" class:on="{it[guide][on]}"><i></i><b>Guide</b></span></if>
 </a>
