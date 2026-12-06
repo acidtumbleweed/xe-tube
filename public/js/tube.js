@@ -921,6 +921,10 @@ function drawTvProgress(d, ctl) {
 
 // The remote: ↑/↓ (or PageUp/PageDown) change channel; ←/→ (or + and −) change the volume, M mutes; digits (the number pad's too, Num Lock or not) + Enter (or a pause) tune; Backspace =
 // the last channel; G = the guide, I = what's on, F = TV mode, R = the retro look, Esc leaves TV mode (then goes back, `goBack`).
+// Real remotes (a Flirc or other USB IR receiver, Bluetooth and "air mouse" remotes, media keyboards) send keys like these;
+// their volume keys are left to the system. Headset and OS media buttons arrive through the Media Session below.
+const REMOTE_UP = new Set(['ChannelUp', 'MediaTrackNext', 'MediaFastForward']);
+const REMOTE_DOWN = new Set(['ChannelDown', 'MediaTrackPrevious', 'MediaRewind']);
 const NUMPAD = { Numpad0: '0', Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Numpad5: '5', Numpad6: '6', Numpad7: '7', Numpad8: '8', Numpad9: '9' };
 document.addEventListener('keydown', (e) => {
   if (state.view !== 'tv' || !qs('[data-player]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !qs('[data-modal]').hidden) return;
@@ -934,8 +938,12 @@ document.addEventListener('keydown', (e) => {
     osd(tpl('osd-digits', { digits: tv.digits }), 2500);
     clearTimeout(tv.digitTimer);
     tv.digitTimer = setTimeout(() => { const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }, 1500);
-  } else if (k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); tune(d.nextChannel); }
-  else if (k === 'ArrowDown' || k === 'PageDown') { e.preventDefault(); tune(d.prev); }
+  } else if (k === 'ArrowUp' || k === 'PageUp' || REMOTE_UP.has(k)) { e.preventDefault(); tune(d.nextChannel); }
+  else if (k === 'ArrowDown' || k === 'PageDown' || REMOTE_DOWN.has(k)) { e.preventDefault(); tune(d.prev); }
+  else if (k === 'MediaLast' && tv.last !== null) { e.preventDefault(); tune(tv.last); }
+  else if (k === 'Guide') { e.preventDefault(); location.hash = '#/tv'; }
+  else if (k === 'Info') { e.preventDefault(); osdInfo(); }
+  else if (k === 'Exit' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
   else if (k === 'ArrowRight' || k === '+' || k === '=' || e.code === 'NumpadAdd') { e.preventDefault(); changeVolume(5); }
   else if (k === 'ArrowLeft' || k === '-' || e.code === 'NumpadSubtract') { e.preventDefault(); changeVolume(-5); }
   else if (k === 'Enter' && tv.digits) { e.preventDefault(); clearTimeout(tv.digitTimer); const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }
@@ -947,6 +955,15 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'g' || k === 'G') location.hash = '#/tv';
   else if (k === 'i' || k === 'I') osdInfo();
 });
+
+// The Media Session: next/previous track buttons (headsets, the system's media controls, remotes that speak MPRIS) change channel.
+if ('mediaSession' in navigator) {
+  const onTv = (fn) => () => { if (state.view === 'tv' && tv.data) fn(tv.data); };
+  try {
+    navigator.mediaSession.setActionHandler('nexttrack', onTv((d) => tune(d.nextChannel)));
+    navigator.mediaSession.setActionHandler('previoustrack', onTv((d) => tune(d.prev)));
+  } catch { /* not supported here */ }
+}
 
 // region TV mode: the whole screen, static between channels, the volume, an old set's look
 

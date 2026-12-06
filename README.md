@@ -4,7 +4,9 @@ Your own on-demand TV. xe-tube takes the sources you give it (YouTube channels a
 collections, IPTV playlists, PeerTube sites, video feeds, folders of your own videos), sorts everything they offer into
 categories, and lets you browse it like a cable box or a streaming service: a home page of rows under the programme
 you're on, a channel guide, Live TV, Browse, search, and a player. The arrow keys work like a remote: they move the
-highlight, Enter picks. It learns what you like from what you watch, like and hide. A [phpxe-desktop](https://github.com/acidtumbleweed/phpxe-desktop)
+highlight, Enter picks. Real remotes work too: a USB IR receiver such as a Flirc, Bluetooth or "air mouse"
+remotes and media keyboards send Channel +/−, Guide, Info, Exit, Last and the number keys, and headset or system media
+buttons (next/previous track) change channel. It learns what you like from what you watch, like and hide. A [phpxe-desktop](https://github.com/acidtumbleweed/phpxe-desktop)
 app: one file that brings its own PHP.
 
 ![Home](docs/screenshots/home.jpg)

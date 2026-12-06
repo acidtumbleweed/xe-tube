@@ -50,7 +50,8 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   the page, the home page's featured programme stays at the top and follows the tile you're on, rows of tiles, Browse =
   category tiles, a guide with an info panel and a lit cell. The arrow keys move a highlight over anything you can pick
   (`spatial` in tube.js: sideways stays in its row; the guide pages by three hours at its edges; the TV page keeps ↑/↓
-  for channels, ←/→ for volume); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
+  for channels, ←/→ for volume; real remotes' keys = `REMOTE_UP`/`REMOTE_DOWN`, Guide, Info, Exit, MediaLast, and the Media
+  Session's next/previous track; their volume keys stay the system's); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
   change keeps it); a `.tv-glass` over the player keeps the keys from YouTube's iframe. Volume = YouTube postMessage /
   `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;

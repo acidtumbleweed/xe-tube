@@ -552,11 +552,11 @@ a.guide-ch:focus-visible .num { color: #fff; }
 @keyframes bumper-in { from { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 .bumper-body .hero-kicker [data-kicker] { animation: bumper-pulse 2.4s ease-in-out infinite; }
 @keyframes bumper-pulse { 50% { opacity: .55; } }
-.bumper-later { list-style: none; margin: 0; padding: 10px; display: grid; gap: 4px; width: min(100%, 640px);
+.bumper-later { list-style: none; margin: 0; padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: min(100%, 640px); box-sizing: border-box; overflow: hidden;
     background: rgb(4 7 13 / .55); border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; backdrop-filter: blur(6px); }
 .bumper-later li { display: flex; gap: 14px; padding: 7px 12px; border-radius: 8px; color: var(--muted); transition: background .6s, color .6s; }
-.bumper-later li .t { font-variant-numeric: tabular-nums; min-width: 72px; }
-.bumper-later li .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bumper-later li .t { font-variant-numeric: tabular-nums; min-width: 72px; flex: none; }
+.bumper-later li .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bumper-later li.on { background: rgb(255 255 255 / .1); color: var(--text); }
 .bumper-later li.on .t { color: var(--accent-2); }
 .bumper-bar { position: absolute; left: 20px; right: 20px; bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
