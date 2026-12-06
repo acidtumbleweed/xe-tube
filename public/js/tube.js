@@ -1089,7 +1089,7 @@ let volTimer = 0;
 function drawVolumeControl() {
   const off = vol.muted || vol.level === 0;
   const b = qs('[data-mute]');
-  if (b) { b.textContent = off ? '🔇' : vol.level < 40 ? '🔉' : '🔊'; b.title = (off ? 'Sound on' : 'Mute') + ' (M)'; }
+  if (b) { b.classList.toggle('muted', off); b.title = (off ? 'Sound on' : 'Mute') + ' (M)'; b.setAttribute('aria-label', off ? 'Sound on' : 'Mute'); }
   const r = qs('[data-vol-range]');
   if (r) r.value = String(vol.level);
 }

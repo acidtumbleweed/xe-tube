@@ -509,21 +509,41 @@ a.guide-ch:focus-visible .num { color: #fff; }
     margin: 12px auto 0;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 20px;
+    gap: 18px;
     align-items: center;
     background: linear-gradient(110deg, var(--panel-2), var(--panel) 60%);
     border: 1px solid var(--line);
     border-radius: 12px;
-    padding: 12px 18px;
+    padding: 10px 14px;
 }
 .tv-ch { display: flex; align-items: center; gap: 14px; }
+.tv-ch { min-width: 0; }
+.tv-ch > div { min-width: 0; }
 .tv-ch .num { font-size: 26px; font-weight: 850; color: #fff; font-variant-numeric: tabular-nums; background: var(--sel); border-radius: 8px; padding: 2px 12px; min-width: 64px; text-align: center; }
 .tv-now { min-width: 0; }
 .tv-title { font-weight: 700; font-size: 17px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
 .tv-title:hover { text-decoration: underline; }
 .tv-prog { height: 4px; background: rgb(255 255 255 / .14); border-radius: 2px; margin: 8px 0 4px; overflow: hidden; }
 .tv-prog span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
-.tv-btns { display: flex; gap: 6px; }
+.tv-btns { display: flex; gap: 6px; align-items: center; }
+/* The bar's buttons: clear icons, a decent size, a tooltip each. */
+.tv-ico { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+    background: rgb(255 255 255 / .04); color: var(--text); cursor: pointer; padding: 0; flex: none; }
+.tv-ico:hover { background: var(--panel-2); border-color: rgb(255 255 255 / .22); }
+.tv-ico:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tv-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-ico svg .fill { fill: currentColor; stroke: none; }
+.tv-ico.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tv-ico.accent:hover { filter: brightness(1.1); }
+.tv-ico .off, .tv-ico.muted .on { display: none; }
+.tv-ico.muted .off { display: inline; }
+.tv-ico[data-retro].on { border-color: var(--accent-2); color: var(--accent-2); background: rgb(255 255 255 / .08); }
+.tv-ico .leave, html.tv-mode .tv-ico .enter { display: none; }
+html.tv-mode .tv-ico .leave { display: contents; }
+.tv-ico .enter { display: contents; }
+.tv-sep { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
+.tv-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-ch .osd-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 .tv-later { width: min(100%, calc((100vh - var(--top) - 150px) * 16 / 9)); margin: 18px auto 30px; }
 .later-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 10px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; padding: 3px; }
 .later { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
@@ -660,7 +680,7 @@ a.guide-ch:focus-visible .num { color: #fff; }
 .tv-glass { position: absolute; inset: 0; z-index: 3; }
 .tv-screen:has(.ph-msg) .tv-glass { display: none; }  /* a message's buttons stay clickable */
 .tv-vol { display: inline-flex; align-items: center; gap: 6px; }
-.tv-vol input { width: 90px; accent-color: var(--accent); }
+.tv-vol input { width: 80px; accent-color: var(--accent); }
 .tv-btns select[hidden] { display: none; }
 .tv-static { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; border-radius: inherit; background: #222; }
 .crt { display: none; position: absolute; inset: 0; z-index: 5; pointer-events: none; }

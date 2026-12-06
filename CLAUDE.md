@@ -55,7 +55,7 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
 - **The TV plays like a broadcast**: no pause or seek, no player controls (`videoEl(true)` undoes any pause;
   `youTubeSrc(..., true)` = controls=0/disablekb + `keepYouTubePlaying`; the Media Session's pause is ignored there).
   Only volume (🔊 + slider, `drawVolumeControl`) and, for HLS with several levels, Quality (`qualityChoice`, hls.js
-  levels) in the bar. A `.tv-glass` covers the picture always (hidden only under a `.ph-msg` so its buttons work), so a
+  levels) in the bar. The bar's buttons are 40px `.tv-ico` inline-SVG icons with a tooltip each (no text labels). A `.tv-glass` covers the picture always (hidden only under a `.ph-msg` so its buttons work), so a
   click never gives the keys to YouTube's iframe; bar inputs blur after use so ↑/↓ stay channels.
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
   change keeps it). Volume = YouTube postMessage /
