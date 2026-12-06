@@ -2,6 +2,7 @@
     <page-head><h1>Browse</h1><span class="muted">{count}</span></page-head>
     <div class="cat-grid">
         <a class="cat-tile tile-tv" href="#/tv"><span class="cat-ic">📺</span><b>TV guide</b><span>What's on every channel</span></a>
+        <a class="cat-tile tile-shows" href="#/shows"><span class="cat-ic">🎬</span><b>Shows</b><span>Seasons and episodes</span></a>
         <a class="cat-tile tile-live" href="#/live"><span class="cat-ic"><span class="live-dot"></span></span><b>Live TV</b><span>Around-the-clock streams</span></a>
         <foreach collection="{categories}" as="c">
             <a class="cat-tile" href="#/c/{c[slug]}" style="--hue:{c[hue]}"><span class="cat-ic">{c[icon]}</span><b>{c[label]}</b><span>{c[items]}</span></a>

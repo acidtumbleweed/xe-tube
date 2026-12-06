@@ -1,6 +1,9 @@
 <div class="watch" data-player-item="{player}">
     <div>
         <div class="player" data-player></div>
+        <if cond="{show}">
+            <a class="show-link" href="#/show/{show[id]}"><span class="show-badge">SHOW</span> {show[name]}<if cond="{show[label]}"><span class="muted"> · {show[label]}</span></if> ›</a>
+        </if>
         <h1>{it[title]}</h1>
         <div class="meta">
             <a href="#/s/{it[sourceId]}">{it[source]}</a> · <a href="#/c/{it[category]}">{it[categoryLabel]}</a>
@@ -8,6 +11,7 @@
             <if cond="{it[dur]}"> · {it[dur]}</if>
         </div>
         <div class="actions" data-actions><item-actions it="{actions}" /></div>
+        <if cond="{show[nextId]}"><a class="btn small next-ep" href="#/watch/{show[nextId]}">Next: {show[nextLabel]} ›</a></if>
         <if cond="{it[description]}">
             <div class="desc" data-desc>{it[description]}</div><button type="button" class="link small" data-desc-more hidden>Show more</button>
         </if>
@@ -16,6 +20,12 @@
         </if>
     </div>
     <aside class="side-list">
-        <if cond="{more}"><h3>More from {it[source]}</h3><foreach collection="{more}" as="m"><item-mini it="{m}" /></foreach></if>
+        <if cond="{show}">
+            <h3><a href="#/show/{show[id]}">{show[name]}</a> <span class="muted small">{show[count]}</span></h3>
+            <foreach collection="{episodes}" as="m"><item-mini it="{m}" /></foreach>
+            <a class="btn small all-eps" href="#/show/{show[id]}">All seasons and episodes ›</a>
+        <elseif cond="{more}" />
+            <h3>More from {it[source]}</h3><foreach collection="{more}" as="m"><item-mini it="{m}" /></foreach>
+        </if>
     </aside>
 </div>

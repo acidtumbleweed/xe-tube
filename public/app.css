@@ -705,3 +705,56 @@ html.tv-mode.retro .tv-screen { width: min(94vw, calc(94vh * 16 / 9)); }
     html.retro .crt, html.retro .crt::after, .tv-screen.power-on .player, .tv-screen.power-on .crt { animation: none; }
 }
 /* endregion */
+
+/* region shows: a show's page (a hero with its picture, season tabs, a list of episodes) and show tiles */
+.show-badge { background: var(--accent); }
+.badge.show-badge { left: auto; right: 8px; }
+span.show-badge { color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; padding: 2px 6px; border-radius: 4px; vertical-align: 2px; }
+.tile-shows { --hue: 280; }
+.shows-found { margin-bottom: 28px; }
+.show-page .show-hero {
+    position: relative;
+    min-height: min(62vh, 560px);
+    background: #000 center 20% / cover no-repeat;
+    display: flex;
+    align-items: flex-end;
+    padding-top: var(--top);
+}
+.show-hero .hero-body { display: flex; gap: 26px; align-items: flex-end; max-width: 980px; }
+.show-hero .poster { width: 150px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; box-shadow: 0 16px 40px rgb(0 0 0 / .6); flex: none; }
+.show-sum { color: #d4dae6; line-height: 1.5; margin: 0 0 18px; max-width: 70ch; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.show-body { padding: 8px var(--gutter) 56px; position: relative; z-index: 1; }
+.season-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 6px 2px 14px; scrollbar-width: none; }
+.season-tab { flex: none; background: var(--panel); border: 1px solid var(--line); color: #c8d0df; border-radius: 999px; padding: 8px 16px; font-weight: 650; }
+.season-tab:hover { color: var(--text); border-color: var(--muted); }
+.season-tab.on { background: var(--text); border-color: var(--text); color: #070b14; }
+.season-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.season.off { display: none; }
+.season-head { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 12px; }
+.season-head h2 { margin: 0; font-size: 22px; }
+.eps { display: flex; flex-direction: column; gap: 4px; max-width: 1100px; }
+.ep { display: grid; grid-template-columns: 34px 220px minmax(0, 1fr); gap: 16px; align-items: center; padding: 10px; border-radius: 10px; }
+a.ep:hover { background: var(--panel); }
+a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 0 3px var(--focus); }
+.ep-num { font-size: 22px; font-weight: 800; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.ep-name { font-weight: 700; font-size: 16px; }
+.ep-meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.ep-sum { margin: 6px 0 0; color: #c3cbdb; font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ep.watched .thumb { opacity: .6; }
+.ep.missing { opacity: .5; }
+.ep.missing .thumb img { filter: grayscale(.8); }
+.credit { margin-top: 28px; }
+.credit a { color: var(--text); text-decoration: underline; }
+.show-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; font-weight: 700; color: var(--text); border-radius: 6px; }
+.show-link:hover { text-decoration: underline; }
+.show-link + h1 { margin-top: 6px; }
+.next-ep { margin: -6px 0 14px; }
+.side-list h3 a:hover { text-decoration: underline; }
+.mini.current { background: var(--panel); box-shadow: 0 0 0 1px var(--accent) inset; padding: 6px; margin: -6px; }
+.all-eps { align-self: flex-start; }
+@media (max-width: 760px) {
+    .show-hero .poster { display: none; }
+    .ep { grid-template-columns: 26px 120px minmax(0, 1fr); gap: 10px; }
+    .ep-sum { display: none; }
+}
+/* endregion */

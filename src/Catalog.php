@@ -118,7 +118,7 @@ final class Catalog
         $s = $this->db->One('SELECT * FROM sources WHERE id = ?', [$id]);
         if ($s === null || (!$this->adult && (int)$s['adult'] === 1))
             throw new SourceError('There\'s no such source.');
-        $rows = $this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where() . ' AND s.id = ? ORDER BY i.type = \'live\' DESC, i.ord, i.published DESC LIMIT ? OFFSET ?',
+        $rows = $this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where() . ' AND s.id = ? AND i.type <> \'episode\' ORDER BY i.type = \'live\' DESC, i.ord, i.published DESC LIMIT ? OFFSET ?',
             [$id, self::PAGE + 1, $page * self::PAGE]);
         return ['id' => $id, 'name' => $s['name'], 'kind' => $s['kind'], 'category' => $s['category'], 'address' => Sources::Address($s['kind'], json_decode($s['config'], true) ?: []),
             'items' => $this->Cards(array_slice($rows, 0, self::PAGE)), 'more' => count($rows) > self::PAGE, 'page' => $page];
@@ -138,7 +138,7 @@ final class Catalog
             $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $w) . '%';
             array_push($args, $like, $like, $like);
         }
-        return $this->Cards($this->db->All($sql . " ORDER BY i.type = 'live' DESC, i.published DESC LIMIT 120", $args));
+        return $this->Cards($this->db->All($sql . " ORDER BY i.type = 'live' DESC, i.type = 'episode', i.published DESC LIMIT 120", $args));
     }
 
     /** One item to watch, with how to play it and what's next (more from its source, then its category). */
@@ -149,10 +149,14 @@ final class Catalog
         if ($row === null)
             throw new SourceError('That isn\'t there any more.');
         $card = $this->Card($row);
-        $more = $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where(true) . ' AND s.id = ? AND i.id <> ? ORDER BY i.ord, i.published DESC LIMIT 12', [$row['source_id'], $id]));
-        $like = $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where(true) . ' AND i.category = ? AND s.id <> ? AND i.id <> ? ORDER BY i.ord, i.published DESC LIMIT 60', [$row['category'], $row['source_id'], $id]));
+        $more = $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where(true) . " AND s.id = ? AND i.id <> ? AND i.type <> 'episode' ORDER BY i.ord, i.published DESC LIMIT 12", [$row['source_id'], $id]));
+        $like = $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where(true) . " AND i.category = ? AND s.id <> ? AND i.id <> ? AND i.type <> 'episode' ORDER BY i.ord, i.published DESC LIMIT 60", [$row['category'], $row['source_id'], $id]));
         shuffle($like);
+        $show = $row['show_id'] !== null ? $this->db->One('SELECT id, name FROM shows WHERE id = ?', [$row['show_id']]) : null;
         return $card + [
+            'show' => $show === null ? null : ['id' => (int)$show['id'], 'name' => $show['name']],
+            'episodes' => $row['episodes'] === null ? null : (int)$row['episodes'],
+            'episodeList' => $show === null ? [] : $this->ShowItems((int)$show['id']),
             'description' => $row['description'],
             'play' => json_decode($row['play'], true),
             'sourceId' => (int)$row['source_id'],
@@ -161,6 +165,42 @@ final class Catalog
             'similar' => array_slice($like, 0, 12),
         ];
     }
+
+    // region shows
+
+    /** A show's videos you may see, in order (season, episode, then oldest first), without Archive items that hold many. */
+    public function ShowItems(int $showId): array
+    {
+        return $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where()
+            . " AND i.show_id = ? AND i.type <> 'live' AND COALESCE(i.episodes, 0) < 2"
+            . ' ORDER BY i.season IS NULL, i.season, i.episode IS NULL, i.episode, i.published, i.id LIMIT 1000', [$showId]));
+    }
+
+    /**
+     * Every show with something you may see: name, how many videos, a picture (TVmaze's poster when it has one, else a
+     * video's), newest first. $q = only names holding every word.
+     */
+    public function Shows(string $q = '', int $limit = 500): array
+    {
+        $sql = 'SELECT sh.id, sh.name, sh.tvmaze, COUNT(*) AS n, MAX(i.published) AS latest, MAX(i.thumb) AS thumb, MIN(i.category) AS category '
+            . self::FROM . ' JOIN shows sh ON sh.id = i.show_id WHERE ' . $this->Where() . " AND i.type <> 'live'";
+        $args = [];
+        foreach (array_slice(array_filter(preg_split('~\s+~u', trim($q))), 0, 6) as $w)
+        {
+            $sql .= " AND sh.name LIKE ? ESCAPE '!'";
+            $args[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $w) . '%';
+        }
+        $out = [];
+        foreach ($this->db->All($sql . ' GROUP BY sh.id ORDER BY latest DESC LIMIT ' . (int)$limit, $args) as $r)
+        {
+            $tv = $r['tvmaze'] ? json_decode($r['tvmaze'], true) : null;
+            $out[] = ['id' => (int)$r['id'], 'name' => $r['name'], 'count' => (int)$r['n'], 'category' => $r['category'],
+                'poster' => (string)($tv['poster'] ?? ''), 'thumb' => (string)$r['thumb']];
+        }
+        return $out;
+    }
+
+    // endregion
 
     /** Whether a local item may be played from disk: its file, resolved inside its folder source. */
     public function LocalFile(int $id): ?string
@@ -284,6 +324,10 @@ final class Catalog
             'liked' => (int)($r['liked'] ?? 0),
             'watched' => !empty($r['watched_at']),
             'embed' => isset($r['embed']) ? (int)$r['embed'] : null,
+            'showId' => isset($r['show_id']) ? (int)$r['show_id'] : null,
+            'season' => isset($r['season']) ? (int)$r['season'] : null,
+            'episode' => isset($r['episode']) ? (int)$r['episode'] : null,
+            'epTitle' => (string)($r['ep_title'] ?? ''),
         ];
     }
 }

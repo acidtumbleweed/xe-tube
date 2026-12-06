@@ -1,0 +1,5 @@
+<div class="page">
+    <page-head><h1>Shows</h1><span class="muted">{count}</span></page-head>
+    <if cond="{shows}"><div class="grid"><foreach collection="{shows}" as="sh"><show-tile sh="{sh}" /></foreach></div>
+    <else /><empty-state>No shows yet. Shows are found in your sources' titles: episodes ("S1 E2", "Full Episode") and series a channel posts again and again.</empty-state></if>
+</div>

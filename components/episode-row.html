@@ -1,0 +1,13 @@
+<if cond="{e[id]}">
+<a class="ep" class:watched="{e[watched]}" href="#/watch/{e[id]}">
+    <span class="ep-num">{e[num]}</span>
+    <div class="thumb"><div class="ph">▶</div><if cond="{e[image]}"><img src="{e[image]}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></if><if cond="{e[pct]}" gt="0"><span class="bar"><i style="width:{e[pct]}%"></i></span></if></div>
+    <div class="ep-body"><div class="ep-name">{e[name]}</div><div class="ep-meta">{e[meta]}</div><if cond="{e[summary]}"><p class="ep-sum">{e[summary]}</p></if></div>
+</a>
+<else />
+<div class="ep missing">
+    <span class="ep-num">{e[num]}</span>
+    <div class="thumb"><div class="ph">—</div><if cond="{e[image]}"><img src="{e[image]}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></if></div>
+    <div class="ep-body"><div class="ep-name">{e[name]}</div><div class="ep-meta">{e[meta]}<if cond="{e[meta]}"> · </if>Not in your sources</div><if cond="{e[summary]}"><p class="ep-sum">{e[summary]}</p></if></div>
+</div>
+</if>

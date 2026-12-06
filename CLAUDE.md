@@ -52,6 +52,15 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   static = the `[data-static]` canvas on every tune, drawn at half the screen size (never stretched from a tiny one). Respect reduced motion.
 - **Default lineup ≤ 3 channels per category** (`Lineup::DEFAULTS`); the other checked official channels sit in
   `Lineup::MORE`, offered in Sources → More official channels and added with builtin `more:<key>` (never retired).
+- **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
+  episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when
+  episodic or ≥2 videos with different own titles; bump `Shows::VERSION` when the rules change: all re-tagged on start).
+  Archive items holding many videos → items of type `episode` (ext_id `<item>/<file>`, play kind file), by `ExpandDue`
+  after a read and `Views::Watch` when `episodes` is NULL; they follow their item (category, adult, deleted with it)
+  and never appear on the TV, in rows or the source page (type 'video' only there; search lists them after videos).
+  TVmaze (setting `tvmaze`, default on): only the name is sent, a match needs the same `Key` + episodic or its network =
+  a source; images only from static.tvmaze.com; credit it (CC BY-SA) wherever its data shows. Show pages render the
+  picked season, others lazily (`?season=`). Keep the shows tests green.
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script

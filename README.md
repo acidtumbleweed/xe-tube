@@ -61,6 +61,23 @@ aired first; new videos premiere first.
   on the TV, so they can start part-way), your MP4 files' headers, and anything you've played.
 - A channel that streams live shows its stream while it's on.
 
+## Shows
+
+Found episode 1 of something? Its **show page** has every season and episode.
+
+- **From titles.** After every read, xe-tube works out which show each video belongs to from how its source names them
+  ("Wild Kratts FULL EPISODE | Mimic | PBS KIDS", "Kitchen Redo | Fixer to Fabulous | HGTV", "S14 E15", "2x03"). Two
+  uploads of the same film aren't a show, and trailers aren't episodes. A video that's part of a show links to it, and
+  its watch page has **Next: S1 E3 ›** and the show's other episodes beside it.
+- **Internet Archive items that hold a whole show or season** ("Bonanza public domain episodes") become a list of
+  episodes, each playing its own MP4: a few after each read (titles that suggest many episodes), and any item when you open it.
+- **TVmaze** (Settings → Shows, on by default) fills a show page with its summary, artwork and every season and episode,
+  marking which ones you can play here and which aren't in your sources. Only the show's name is sent to TVmaze
+  (api.tvmaze.com, free, no account); a show matches when the names are the same and either its videos said they were
+  episodes or TVmaze lists the source as its network. Show data from [TVmaze](https://www.tvmaze.com/) is CC BY-SA and
+  credited on each page. Off = show pages from your own videos only.
+- **Browse → Shows** lists every show; search finds shows before videos.
+
 ## The assistant
 
 With [xe-agent](https://github.com/acidtumbleweed/xe-agent) running (your own AI gateway: your agents, budgets and
@@ -129,6 +146,8 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `src/Catalog.php` | what the page shows: home rows, categories, Live TV, search, an item |
 | `src/Media.php` | playing files from folder sources (Range requests) |
 | `src/Tv.php` | channels, their schedules, the guide and tuning in |
+| `src/Episodes.php` | reading show names, seasons and episodes from titles and file names |
+| `src/Shows.php` | sorting a source's videos into shows, Archive items into episodes, asking TVmaze (`src/Fetch/TvMaze.php`) |
 | `src/Duration.php` | running times from text and MP4 headers |
 | `src/Assistant.php` | the assistant: what it sees, its look-ups, checking and applying its proposals (`lib/XeAgent.php` = xe-agent's client) |
 | `src/Views.php` | every screen drawn on the server: gathers the data and renders `pages/view/<name>` (GET /view/…) |

@@ -38,8 +38,11 @@ final class Sources
     /** Added to ord while a read is being stored: items still that high afterwards weren't offered. */
     private const UNSEEN = 1_000_000;
 
+    private Shows $shows;
+
     public function __construct(private Db $db)
     {
+        $this->shows = new Shows($db);
     }
 
     // region the default lineup
@@ -288,6 +291,9 @@ final class Sources
                 'folder' => Folder::Fetch($s['config']),
             };
             $this->Store($s, $r['items']);
+            $this->shows->Retag($id);
+            if ($s['kind'] === 'archive')
+                $this->shows->ExpandDue($id);
         }
         catch (SourceError $e)
         {
@@ -310,7 +316,8 @@ final class Sources
         $this->db->Write(function (Db $db) use ($s, $items, $now) {
             $sid = $s['id'];
             // Everything is "not offered" (ord + UNSEEN) until this read lists it again (ord = its place now).
-            $db->Exec('UPDATE items SET ord = ord + ? WHERE source_id = ?', [self::UNSEEN, $sid]);
+            // (An Archive item's episodes aren't in its read: they follow their item, `Shows`.)
+            $db->Exec("UPDATE items SET ord = ord + ? WHERE source_id = ? AND type <> 'episode'", [self::UNSEEN, $sid]);
             $seen = [];
             foreach (array_values($items) as $ord => $it)
             {
@@ -354,7 +361,7 @@ final class Sources
                 $db->Exec('UPDATE items SET ord = ord - ? + CASE WHEN ord - ? < 1000 THEN 1000 ELSE 0 END WHERE source_id = ? AND ord >= ?',
                     [self::UNSEEN, self::UNSEEN, $sid, self::UNSEEN]);
             }
-            $count = (int)$db->Value('SELECT COUNT(*) FROM items WHERE source_id = ?', [$sid]);
+            $count = (int)$db->Value("SELECT COUNT(*) FROM items WHERE source_id = ? AND type <> 'episode'", [$sid]);
             $db->Exec('UPDATE sources SET refreshed_at = ?, error = NULL, item_count = ? WHERE id = ?', [$now, $count, $sid]);
         });
     }
@@ -368,7 +375,7 @@ final class Sources
     {
         $s = $this->Get($id);
         $this->db->Write(function (Db $db) use ($s) {
-            foreach ($db->All('SELECT id, title, tags, description, adult, category FROM items WHERE source_id = ?', [$s['id']]) as $it)
+            foreach ($db->All("SELECT id, title, tags, description, adult, category FROM items WHERE source_id = ? AND type <> 'episode'", [$s['id']]) as $it)
             {
                 $adult = $s['adult'] || (int)$it['adult'] === 1;
                 $category = $s['category'] !== '' ? $s['category'] : Categories::Classify([], $it['title'] . ' ' . $it['tags'] . ' ' . mb_substr($it['description'], 0, 300));
@@ -380,6 +387,7 @@ final class Sources
             }
             $db->Exec('UPDATE sources SET refreshed_at = NULL WHERE id = ?', [$s['id']]);
         });
+        $this->shows->Retag($s['id']);
     }
 
     // endregion

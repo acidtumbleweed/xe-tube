@@ -23,6 +23,9 @@ use XeTube\Tv;
 use XeTube\Assistant;
 use XeTube\AiError;
 use XeTube\Views;
+use XeTube\Episodes;
+use XeTube\Shows;
+use XeTube\Fetch\TvMaze;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -734,7 +737,7 @@ test('tv: a YouTube video that can\'t play here is checked ahead, taken out, and
 
 // The page's views are phpxe pages (pages/view/) built from components/: each one drawn from real data, so a missing
 // variable or a broken component fails here, not in the browser.
-function views(Db $db, bool $adult = false, int $now = 0): Views
+function views(Db $db, bool $adult = false, int $now = 0, bool $tvmaze = true): Views
 {
     global $tmp;
     static $built = null;
@@ -751,7 +754,9 @@ function views(Db $db, bool $adult = false, int $now = 0): Views
     if ($adult)
         $settings->Save(['adult' => true, 'confirm_age' => true]);
     $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
-    return new Views($built, $catalog, fn() => new Tv($db, $catalog(), $settings->Adult(), $now ?: null), new Sources($db), $settings, false, 'America/New_York', $now ?: null);
+    if ($tvmaze === false)
+        $settings->Save(['tvmaze' => false]);
+    return new Views($built, $catalog, fn() => new Tv($db, $catalog(), $settings->Adult(), $now ?: null), new Sources($db), $settings, false, 'America/New_York', $now ?: null, new Shows($db));
 }
 
 test('views: every view draws from real data, escaped, with times in the person\'s zone', function () {
@@ -925,6 +930,148 @@ test('assistant: every field of the format is required', function () {
             $walk($s['items'], $at . '[]');
     };
     $walk(Assistant::Schema(), 'answer');
+});
+
+// endregion
+
+// region shows
+
+test('episodes: show names and numbers from titles; films and trailers are not shows', function () {
+    $t = Episodes::Tag([
+        1 => 'Wild Kratts FULL EPISODE | Turkey Day (ASL) | PBS KIDS',
+        2 => 'Wild Kratts FULL EPISODE | Mimic | PBS KIDS',
+        3 => 'Odd Squad FULL EPISODE | Night Shift | PBS KIDS',
+        4 => 'Peg + Cat Official Trailer | PBS KIDS',
+    ], 'PBS KIDS');
+    same(['Wild Kratts', 'Turkey Day'], [$t[1]['show'], $t[1]['title']], 'name before FULL EPISODE, the rest is its title');
+    same(true, $t[1]['episodic'], 'said it was an episode');
+    same($t[1]['key'], $t[2]['key'], 'one show');
+    same(null, $t[4], 'a trailer is no episode');
+
+    $t = Episodes::Tag([
+        1 => 'Kitchen Redo | Fixer to Fabulous | HGTV',
+        2 => 'A Farmhouse Gets a Fresh Start | Fixer to Fabulous | HGTV',
+        3 => 'Big Backyard | Bargain Mansions | HGTV',
+    ], 'HGTV');
+    same('Fixer to Fabulous', $t[1]['show'], 'a piece repeated in the source');
+    same('Kitchen Redo', $t[1]['title'], 'its own title');
+
+    $t = Episodes::Tag([1 => 'Fixing a Leaky Faucet | ASK This Old House S14 E15', 2 => 'Painting Trim | ASK This Old House S14 E16'], 'This Old House');
+    same([14, 15], [$t[1]['season'], $t[1]['episode']], 'S14 E15');
+
+    $films = Episodes::Tag([1 => 'Detour (1945) | Full Movie', 2 => 'Detour (1945) | Full Movie | Film Noir'], 'Movies');
+    ok(($films[1]['title'] ?? '') === ($films[2]['title'] ?? '') || $films[1] === null, 'two uploads of one film share no own title');
+
+    same(['season' => 2, 'episode' => 2], Episodes::Numbers('BonanzaS02e02'), 'a code glued to the name');
+    same(['season' => 1, 'episode' => 3], Episodes::Numbers('The_Show_1x03_Pilot'), '1x03');
+    same(['season' => null, 'episode' => 5], Episodes::Numbers('Episode 05 - The Return'), 'Episode 05');
+    same('Special Payback', Episodes::FileTitle('Forensic Files - Special   Payback', 'Forensic Files'), 'spaces collapsed, the show taken off');
+    same(['show' => 'Bonanza', 'season' => 2], array_intersect_key(Episodes::Collection('Bonanza Season 2 (1960)'), ['show' => 1, 'season' => 1]), 'a collection\'s show and season');
+    same(Episodes::Key('The Joy & Wonder'), Episodes::Key('joy and wonder!'), 'keys');
+});
+
+test('shows: a source sorted into shows; one film twice is not a show', function () {
+    [$db, $s] = stocked();
+    $id = $db->Exec('INSERT INTO sources (kind, name, config, category, adult, created_at) VALUES (?, ?, ?, ?, 0, ?)', ['rss', 'PBS KIDS', '{}', 'kids', time()]);
+    $mk = fn(array $titles) => array_map(fn($t, $i) => ['ext_id' => "k$i", 'type' => 'video', 'title' => $t, 'description' => '', 'thumb' => '',
+        'play' => ['kind' => 'file', 'url' => "https://k.example/$i.mp4"], 'duration' => 0, 'published' => time() - $i, 'labels' => [], 'tags' => '', 'adult' => false], $titles, array_keys($titles));
+    $s->Store($s->Get($id), $mk(['Wild Kratts FULL EPISODE | Mimic | PBS KIDS', 'Wild Kratts FULL EPISODE | Bat Fit | PBS KIDS',
+        'Detour (1945) | Classic', 'Detour (1945) | Classic']));
+    (new Shows($db))->Retag($id);
+    $rows = $db->All('SELECT i.title, i.ep_title, s.name FROM items i LEFT JOIN shows s ON s.id = i.show_id WHERE i.source_id = ? ORDER BY i.ord', [$id]);
+    same(['Wild Kratts', 'Mimic'], [$rows[0]['name'], $rows[0]['ep_title']], 'an episode');
+    same(null, $rows[2]['name'], 'a film uploaded twice');
+    same(1, (int)$db->Value('SELECT COUNT(*) FROM shows'), 'one show');
+});
+
+test('shows: an Archive item holding a season becomes its episodes, which go with it', function () use (&$web) {
+    $db = fresh();
+    $s = new Sources($db);
+    $web = [
+        'https://archive.org/metadata/classic_tv/metadata/title' => json_encode(['result' => 'Classic TV']),
+        'https://archive.org/advancedsearch.php' => json_encode(['response' => ['numFound' => 1, 'docs' => [
+            ['identifier' => 'bonanza-s2', 'title' => 'Bonanza Season 2 Episodes', 'year' => '1960', 'subject' => 'western']]]]),
+        'https://archive.org/metadata/bonanza-s2/files' => json_encode(['result' => [
+            ['name' => 'BonanzaS02e02.mp4', 'format' => 'MPEG4', 'length' => '3000'],
+            ['name' => 'BonanzaS02e02.ia.mp4', 'format' => 'h.264 IA', 'length' => '3000'],
+            ['name' => 'BonanzaS02e01 The Blood Line.mp4', 'format' => 'h.264', 'length' => '2990'],
+            ['name' => 'cover.jpg', 'format' => 'JPEG'],
+        ]]),
+    ];
+    $src = $s->Add('archive', 'classic_tv');
+    $s->Refresh($src['id']);
+    $eps = $db->All("SELECT title, season, episode, play FROM items WHERE type = 'episode' ORDER BY episode");
+    same(2, count($eps), 'one per video, the best copy');
+    same(['Bonanza – S2 E1 · The Blood Line', 2, 1], [$eps[0]['title'], $eps[0]['season'], $eps[0]['episode']], 'numbered and titled');
+    same('https://archive.org/download/bonanza-s2/BonanzaS02e02.ia.mp4', json_decode($eps[1]['play'], true)['url'], 'h.264 before MPEG4');
+    same(2, (int)$db->Value("SELECT episodes FROM items WHERE ext_id = 'bonanza-s2'"), 'the item counts them');
+    same(1, (int)$db->Value('SELECT item_count FROM sources WHERE id = ?', [$src['id']]), 'episodes are not counted as the source\'s videos');
+    $web['https://archive.org/advancedsearch.php'] = json_encode(['response' => ['numFound' => 0, 'docs' => []]]);
+    $db->Exec("DELETE FROM items WHERE ext_id = 'bonanza-s2'");
+    (new Shows($db))->Retag($src['id']);
+    same(0, (int)$db->Value("SELECT COUNT(*) FROM items WHERE type = 'episode'"), 'gone with their item');
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM shows'), 'and the show with them');
+});
+
+test('tvmaze: the same name, and episodes said so or the source is its network', function () use (&$web) {
+    $show = fn(int $id, string $name, string $net) => ['show' => ['id' => $id, 'name' => $name, 'network' => ['name' => $net]]];
+    $web = [
+        'https://api.tvmaze.com/search/shows' => json_encode([$show(1, 'Fixer Upper', 'HGTV'), $show(2, 'Fixer to Fabulous', 'HGTV'), $show(3, 'Fixer to Fabulous', 'BBC')]),
+        'https://api.tvmaze.com/shows/2/images' => json_encode([['type' => 'background', 'main' => true, 'resolutions' => ['original' => ['url' => 'https://static.tvmaze.com/b.jpg']]]]),
+        'https://api.tvmaze.com/shows/2' => json_encode(['id' => 2, 'name' => 'Fixer to Fabulous', 'summary' => '<p>Old <b>homes</b>.</p>',
+            'image' => ['medium' => 'https://evil.example/p.jpg'], 'network' => ['name' => 'HGTV'],
+            '_embedded' => ['episodes' => [['season' => 1, 'number' => 1, 'name' => 'Kitchen Redo', 'summary' => ''], ['season' => 1, 'number' => null, 'name' => 'Special']],
+                'seasons' => [['number' => 1]]]]),
+        'https://api.tvmaze.com/shows/3' => json_encode(['id' => 3, 'name' => 'Fixer to Fabulous']),
+    ];
+    $f = TvMaze::Find('Fixer to Fabulous', false, ['HGTV']);
+    same([2, 'Old homes.', '', 'https://static.tvmaze.com/b.jpg'], [$f['id'], $f['summary'], $f['poster'], $f['backdrop']], 'its network; images only from TVmaze');
+    same(1, count($f['episodes']), 'numbered episodes only');
+    same(null, TvMaze::Find('Fixer to Fabulous', false, ['Some Clips']), 'a clip channel\'s series name alone is not enough');
+    same(2, TvMaze::Find('Fixer to Fabulous', true, ['Some Clips'])['id'], 'episodes: the first with that name');
+    same(null, TvMaze::Find('Fixer', true, []), 'never another name');
+});
+
+test('views: a show page with seasons, what is here and what is not; TVmaze can be off', function () use (&$web) {
+    $db = fresh();
+    $s = new Sources($db);
+    $id = $db->Exec('INSERT INTO sources (kind, name, config, category, adult, created_at) VALUES (?, ?, ?, ?, 0, ?)', ['rss', 'HGTV', '{}', 'home', time()]);
+    $s->Store($s->Get($id), array_map(fn($t, $i) => ['ext_id' => "h$i", 'type' => 'video', 'title' => $t, 'description' => '', 'thumb' => '',
+        'play' => ['kind' => 'file', 'url' => "https://h.example/$i.mp4"], 'duration' => 60, 'published' => time() - $i, 'labels' => [], 'tags' => '', 'adult' => false],
+        ['Kitchen Redo | Fixer to Fabulous | HGTV', 'Porch <Party> | Fixer to Fabulous | HGTV'], [0, 1]));
+    (new Shows($db))->Retag($id);
+    $showId = (int)$db->Value('SELECT id FROM shows');
+    $web = [
+        'https://api.tvmaze.com/search/shows' => json_encode([['show' => ['id' => 2, 'name' => 'Fixer to Fabulous', 'network' => ['name' => 'HGTV']]]]),
+        'https://api.tvmaze.com/shows/2/images' => '[]',
+        'https://api.tvmaze.com/shows/2' => json_encode(['id' => 2, 'name' => 'Fixer to Fabulous', 'url' => 'https://www.tvmaze.com/shows/2', '_embedded' => [
+            'episodes' => [['season' => 1, 'number' => 1, 'name' => 'Kitchen Redo'], ['season' => 1, 'number' => 2, 'name' => 'Lost Episode'],
+                ['season' => 2, 'number' => 1, 'name' => 'Second Start']],
+            'seasons' => [['number' => 1], ['number' => 2]]]]),
+    ];
+    $html = views($db)->Draw("show/$showId", []);
+    ok(str_contains($html, 'Fixer to Fabulous'), 'the show');
+    ok(str_contains($html, 'data-season'), 'season tabs');
+    ok(str_contains($html, 'href="#/watch/'), 'an episode that is here plays');
+    ok(str_contains($html, 'Not in your sources'), 'one that is not says so');
+    ok(str_contains($html, 'Porch &lt;Party&gt;'), 'a video TVmaze doesn\'t list, escaped');
+    ok(str_contains($html, 'TVmaze'), 'credited');
+    ok(str_contains(views($db)->Draw("show/$showId", ['season' => 's2']), 'Second Start'), 'another season on its own');
+    ok(str_contains(views($db)->Draw('shows', []), "#/show/$showId"), 'in the shows list');
+
+    $db2 = fresh();
+    $s2 = new Sources($db2);
+    $id2 = $db2->Exec('INSERT INTO sources (kind, name, config, category, adult, created_at) VALUES (?, ?, ?, ?, 0, ?)', ['rss', 'HGTV', '{}', 'home', time()]);
+    $s2->Store($s2->Get($id2), array_map(fn($t, $i) => ['ext_id' => "h$i", 'type' => 'video', 'title' => $t, 'description' => '', 'thumb' => '',
+        'play' => ['kind' => 'file', 'url' => "https://h.example/$i.mp4"], 'duration' => 60, 'published' => time() - $i, 'labels' => [], 'tags' => '', 'adult' => false],
+        ['Kitchen Redo | Fixer to Fabulous | HGTV', 'Porch | Fixer to Fabulous | HGTV'], [0, 1]));
+    (new Shows($db2))->Retag($id2);
+    $web = [];
+    global $asked;
+    $asked = [];
+    $off = views($db2, false, 0, false)->Draw('show/' . (int)$db2->Value('SELECT id FROM shows'), []);
+    ok(str_contains($off, 'Kitchen Redo') && !str_contains($off, 'Not in your sources'), 'without TVmaze: the videos here');
+    same([], array_filter($asked, fn($u) => str_contains($u, 'tvmaze')), 'TVmaze not asked');
 });
 
 // endregion

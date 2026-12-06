@@ -19,10 +19,15 @@ namespace XeTube;
  *   schedule what each channel shows when (starts_at → ends_at = the slot, length = the programme's own running time;
  *            the rest of the slot is its break)
  *   aired    when each channel last put each item on (reruns come round least recently aired first)
+ *   shows    shows found in titles (`Shows`, `Episodes`): key = the name as a key, episodic = its titles said "episode",
+ *            tvmaze = what TVmaze says about it (JSON, `Fetch\TvMaze::Show`), tvmaze_id 0 = TVmaze has none that fits,
+ *            checked_at = when it was asked. Items carry show_id, season, episode, ep_title (the episode's own title);
+ *            an Internet Archive item holding many episodes has episodes = how many (NULL = not looked at yet) and its
+ *            episodes are items of type `episode` (ext_id <item>/<file>), never on the TV or in rows.
  */
 final class Db
 {
-    public const VERSION = 3;
+    public const VERSION = 4;
     private \SQLite3 $db;
 
     public function __construct(string $file)
@@ -131,6 +136,24 @@ final class Db
             // Whether a video plays inside xe-tube: NULL = not known yet, 1 = it does, 0 = only on its own site (YouTube
             // owners can turn embedding off, or keep a video to some countries).
             $this->db->exec('ALTER TABLE items ADD COLUMN embed INTEGER');
+        if ($have < 4)
+            $this->db->exec(<<<SQL
+                CREATE TABLE IF NOT EXISTS shows (
+                    id INTEGER PRIMARY KEY,
+                    key TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    episodic INTEGER NOT NULL DEFAULT 0,
+                    tvmaze_id INTEGER,
+                    tvmaze TEXT,
+                    checked_at INTEGER
+                );
+                ALTER TABLE items ADD COLUMN show_id INTEGER;
+                ALTER TABLE items ADD COLUMN season INTEGER;
+                ALTER TABLE items ADD COLUMN episode INTEGER;
+                ALTER TABLE items ADD COLUMN ep_title TEXT NOT NULL DEFAULT '';
+                ALTER TABLE items ADD COLUMN episodes INTEGER;
+                CREATE INDEX IF NOT EXISTS items_show ON items (show_id);
+                SQL);
         $this->db->exec('PRAGMA user_version = ' . self::VERSION);
         $this->db->exec('COMMIT');
     }

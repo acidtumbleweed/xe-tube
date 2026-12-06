@@ -20,6 +20,12 @@ final class Settings
         return (bool)$this->db->Setting('adult', false);
     }
 
+    /** Whether show pages ask TVmaze for seasons and episodes (only a show's name is sent). On unless turned off. */
+    public function TvMaze(): bool
+    {
+        return (bool)$this->db->Setting('tvmaze', true);
+    }
+
     /** @return list<string> */
     public function HiddenCategories(): array
     {
@@ -40,12 +46,13 @@ final class Settings
             'tvAds' => (int)$this->db->Setting('tv_ads', Tv::DEFAULT_ADS),
             'tvAdsChoices' => Tv::ADS,
             'tvMode' => (string)$this->db->Setting('tv_mode', 'absorb'),
+            'tvmaze' => $this->TvMaze(),
         ];
     }
 
     /**
      * $f: adult (+ confirm_age = true to turn it on), hidden_categories, refresh_hours, favorites, onboarded, tv_hours,
-     * tv_ads, tv_mode. Only the keys given change.
+     * tv_ads, tv_mode, tvmaze. Only the keys given change.
      */
     public function Save(array $f): array
     {
@@ -80,6 +87,8 @@ final class Settings
                 throw new SourceError('Pick from the list.');
             $this->db->SetSetting('tv_mode', $f['tv_mode']);
         }
+        if (array_key_exists('tvmaze', $f))
+            $this->db->SetSetting('tvmaze', (bool)$f['tvmaze']);
         if (array_key_exists('onboarded', $f))
             $this->db->SetSetting('onboarded', (bool)$f['onboarded']);
         return $this->All();

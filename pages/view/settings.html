@@ -25,6 +25,11 @@
             options="{tvMode}" data-setting="tv_mode" data-note="Saved." />
     </section>
     <section class="panel">
+        <h2>Shows</h2>
+        <div class="switch-row"><div class="grow">Seasons and episodes from TVmaze<div class="small muted">A show's page lists every season and episode, with summaries and pictures, from TVmaze's free TV database, and marks the ones your sources have. Only the show's name is sent. Off: show pages list what your sources have.</div></div>
+            <if cond="{s[tvmaze]}"><button type="button" class="btn on" data-tvmaze>On</button><else /><button type="button" class="btn" data-tvmaze>Off</button></if></div>
+    </section>
+    <section class="panel">
         <h2>Adult content</h2>
         <div class="switch-row"><div class="grow">Show adult content<div class="small muted">Off: sources marked 18+ and anything they or a playlist mark as adult stay hidden everywhere, and there's no Adult category. xe-tube's own lineup has none; it only comes from sources you add.</div></div>
             <if cond="{s[adult]}"><button type="button" class="btn on" data-adult>On</button><else /><button type="button" class="btn" data-adult>Off</button></if></div>

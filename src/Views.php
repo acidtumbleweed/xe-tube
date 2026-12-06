@@ -22,7 +22,7 @@ final class Views
      * @param Closure(): Tv $tv
      */
     public function __construct(private string $build, private Closure $catalog, private Closure $tv, private Sources $sources,
-        private Settings $settings, private bool $desktop = false, string $zone = '', private ?int $now = null)
+        private Settings $settings, private bool $desktop = false, string $zone = '', private ?int $now = null, private ?Shows $shows = null)
     {
         $this->zone = new \DateTimeZone(in_array($zone, \DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get());
     }
@@ -42,6 +42,9 @@ final class Views
             'source' => $page > 0 ? $this->Render('view/more', $this->SourceMore((int)$arg, $page)) : $this->Render('view/source', $this->Source((int)$arg)),
             'search' => $this->Render('view/search', $this->Search((string)($q['q'] ?? ''))),
             'watch' => $this->Render('view/watch', $this->Watch((int)$arg)),
+            'show' => isset($q['season']) ? $this->Render('view/show-season', $this->ShowSeason((int)$arg, (string)$q['season']))
+                : $this->Render('view/show', $this->Show((int)$arg)),
+            'shows' => $this->Render('view/shows', $this->ShowList()),
             'actions' => $this->Render('view/actions', ['it' => $this->Actions(($this->catalog)()->Item((int)$arg))]),
             'guide' => $this->Render('view/guide', $this->Guide(isset($q['from']) && $q['from'] !== '' ? (int)$q['from'] : null)),
             'tv' => $this->Render('view/tv', $this->Tune((int)$arg)),
@@ -230,7 +233,8 @@ final class Views
     private function Search(string $q): array
     {
         $items = $this->Cards(($this->catalog)()->Search($q));
-        return ['q' => $q, 'items' => $items, 'count' => self::Plural(count($items), 'result', 'results')];
+        $shows = $q === '' ? [] : array_map([$this, 'ShowTile'], ($this->catalog)()->Shows($q, 24));
+        return ['q' => $q, 'items' => $items, 'shows' => $shows, 'count' => self::Plural(count($items), 'result', 'results')];
     }
 
     // endregion
@@ -243,8 +247,46 @@ final class Views
         $card = $this->Card($it);
         $m = $it['mark'];
         $resume = $m['length'] > 0 && $m['position'] > 30 && $m['position'] < $m['length'] * 0.92 ? (int)floor($m['position']) : 0;
+        if ($it['type'] === 'video' && $it['sourceKind'] === 'archive' && $this->shows !== null && $it['episodes'] === null)
+        {
+            // An Archive item may hold a whole show or season: looked into once, the first time it's opened.
+            try
+            {
+                if ($this->shows->Expand($id) > 1)
+                {
+                    $this->shows->Retag($it['sourceId']);
+                    $it = ($this->catalog)()->Item($id);
+                    $card = $this->Card($it);
+                }
+            }
+            catch (SourceError)
+            {
+            }
+        }
+        $show = null;
+        $episodes = [];
+        if ($it['show'] !== null)
+        {
+            $episodes = $this->Cards($it['episodeList']);
+            $at = array_search($id, array_column($episodes, 'id'), true);
+            $next = $at === false ? null : ($episodes[$at + 1] ?? null);
+            $show = $it['show'] + ['label' => $this->EpisodeLabel($it['season'], $it['episode'], true), 'count' => self::Plural(count($episodes), 'video', 'videos'),
+                'nextId' => $next['id'] ?? 0, 'nextLabel' => $next === null ? '' : ($this->EpisodeLabel($next['season'], $next['episode']) ?: 'the next one')];
+            foreach ($episodes as &$e)
+            {
+                $e['current'] = $e['id'] === $id;
+                $e['when'] = $this->EpisodeLabel($e['season'], $e['episode']) ?: $e['when'];
+                $e['title'] = $e['epTitle'] !== '' ? $e['epTitle'] : $e['title'];
+            }
+            unset($e);
+            // The ones around this one, so a long show's list starts where you are.
+            $from = $at === false ? 0 : max(0, $at - 3);
+            $episodes = array_slice($episodes, $from, 40);
+        }
         return [
             'it' => $card + ['categoryLabel' => Categories::Label($it['category']), 'description' => (string)$it['description']],
+            'show' => $show,
+            'episodes' => $episodes,
             'actions' => $this->Actions($it),
             'more' => $this->Cards($it['more']),
             'similar' => $this->Cards($it['similar']),
@@ -252,6 +294,182 @@ final class Views
                 'resume' => $resume, 'external' => self::External($it['play'] ?? [])]),
         ];
     }
+
+    /** "S14 E15", or with $long "Season 14 · Episode 15" ('' when it has no numbers). */
+    private function EpisodeLabel(?int $season, ?int $episode, bool $long = false): string
+    {
+        if ($long)
+            return implode(' · ', array_filter([$season !== null ? "Season $season" : '', $episode !== null ? "Episode $episode" : '']));
+        return trim(($season !== null ? "S$season " : '') . ($episode !== null ? "E$episode" : ''));
+    }
+
+    // endregion
+
+    // region shows
+
+    /** A show tile: its picture (TVmaze's backdrop/poster, else a video's), name, how many videos. */
+    private function ShowTile(array $sh): array
+    {
+        return $sh + ['image' => $sh['thumb'] ?: $sh['poster'], 'videos' => self::Plural($sh['count'], 'video', 'videos'),
+            'icon' => Categories::ALL[$sh['category']][1] ?? '📺'];
+    }
+
+    private function ShowList(): array
+    {
+        $shows = array_map([$this, 'ShowTile'], ($this->catalog)()->Shows());
+        return ['shows' => $shows, 'count' => self::Plural(count($shows), 'show', 'shows')];
+    }
+
+    /**
+     * A show's page: what TVmaze says (when it's on and knows it) with every season and episode, each marked playable
+     * when one of your videos is it (same season and episode, or the same title); your other videos of it after.
+     * Without TVmaze, the seasons and episodes your videos say.
+     */
+    /** One season's episodes, for its tab (the page draws only the season it opens on). */
+    private function ShowSeason(int $id, string $key): array
+    {
+        foreach ($this->Show($id, true)['tabs'] as $t)
+            if ($t['key'] === $key)
+                return ['t' => $t];
+        throw new SourceError('There\'s no such season.');
+    }
+
+    private function Show(int $id, bool $allRows = false): array
+    {
+        if ($this->shows !== null && $this->settings->TvMaze())
+            $this->shows->Lookup($id);
+        $row = $this->shows?->Get($id);
+        $items = $this->Cards(($this->catalog)()->ShowItems($id));
+        if ($row === null || $items === [])
+            throw new SourceError('There\'s no such show.');
+        $tv = $this->settings->TvMaze() ? $row['tvmaze'] : null;
+
+        $bySE = [];
+        $byName = [];
+        foreach ($items as $k => $it)
+        {
+            if ($it['season'] !== null && $it['episode'] !== null)
+                $bySE[$it['season'] . ':' . $it['episode']] ??= $k;
+            foreach (preg_split('~\s+/\s+~u', $it['epTitle']) as $part)
+                if (strlen($n = Episodes::Key($part)) >= 4)
+                    $byName[$n] ??= $k;
+        }
+        $used = [];
+        $seasons = [];
+        foreach ($tv['episodes'] ?? [] as $e)
+        {
+            $k = $bySE[$e['season'] . ':' . $e['number']] ?? null;
+            if ($k === null || isset($used[$k]))
+            {
+                $n = Episodes::Key($e['name']);
+                $k = strlen($n) >= 4 ? ($byName[$n] ?? null) : null;
+                if ($k !== null && isset($used[$k]))
+                    $k = null;
+            }
+            if ($k !== null)
+                $used[$k] = true;
+            $seasons[$e['season']][] = $this->EpisodeRow($k === null ? null : $items[$k], $e);
+        }
+        $extra = [];
+        foreach ($items as $k => $it)
+            if (!isset($used[$k]))
+            {
+                if ($it['season'] !== null || $it['episode'] !== null)
+                    $seasons[$it['season'] ?? 0][] = $this->EpisodeRow($it, null);
+                else
+                    $extra[] = $it;
+            }
+        ksort($seasons);
+        $next = null;
+        $tabs = [];
+        foreach ($seasons as $n => $rows)
+        {
+            usort($rows, fn($a, $b) => [$a['number'] ?? PHP_INT_MAX, $a['id'] ?? 0] <=> [$b['number'] ?? PHP_INT_MAX, $b['id'] ?? 0]);
+            $here = count(array_filter($rows, fn($r) => $r['id'] !== null));
+            foreach ($rows as $r)
+                if ($r['id'] !== null && ($next === null || ($next['watched'] && !$r['watched'])))
+                    $next = $r + ['season' => $n];
+            $tabs[] = ['key' => "s$n", 'label' => $n > 0 ? "Season $n" : ($tv ? 'More episodes' : 'Episodes'), 'rows' => $rows,
+                'count' => $tv ? self::Plural(count($rows), 'episode', 'episodes') . ($here ? " · $here here" : '') : self::Plural(count($rows), 'episode', 'episodes'),
+                'here' => $here];
+        }
+        if ($next === null && $extra)
+            $next = ['id' => $extra[0]['id'], 'label' => '', 'watched' => false, 'season' => null];
+        $pick = $next !== null && $next['season'] !== null ? 's' . $next['season'] : ($tabs[0]['key'] ?? '');
+        foreach ($tabs as &$t)
+        {
+            $t['on'] = $t['key'] === $pick;
+            $t['off'] = !$t['on'];
+            // Other seasons come when their tab is picked (a long show has thousands of episodes).
+            $t['lazy'] = !$t['on'] && !$allRows;
+            if ($t['lazy'])
+                $t['rows'] = [];
+        }
+        unset($t);
+
+        $first = $items[0];
+        $backdrop = $tv['backdrop'] ?? '' ?: str_replace('hqdefault', 'maxresdefault', $first['thumb']);
+        $years = '';
+        if (!empty($tv['premiered']))
+            $years = substr($tv['premiered'], 0, 4) . ($tv['ended'] ? '–' . substr($tv['ended'], 0, 4) : ($tv['status'] === 'Running' ? '–' : ''));
+        $sources = array_values(array_unique(array_column($items, 'source')));
+        return [
+            'show' => [
+                'id' => $id,
+                'name' => $tv['name'] ?? $row['name'],
+                'poster' => $tv['poster'] ?? '',
+                'bg' => $backdrop !== '' ? "background-image:url('" . self::CssUrl($backdrop) . "'), url('" . self::CssUrl($first['thumb']) . "')" : '',
+                'kicker' => $tv['network'] ?? '' ?: Categories::Label($first['category']),
+                'meta' => implode(' · ', array_filter([$years, implode(', ', array_slice($tv['genres'] ?? [], 0, 3)),
+                    count(array_filter(array_keys($seasons))) > 1 ? self::Plural(count(array_filter(array_keys($seasons))), 'season', 'seasons') : '',
+                    self::Plural(count($items), 'video', 'videos') . ' here'])),
+                'summary' => (string)($tv['summary'] ?? ''),
+                'from' => 'From ' . implode(', ', array_slice($sources, 0, 3)),
+                'credit' => (string)($tv['url'] ?? ''),
+            ],
+            'play' => $next === null ? null : ['id' => $next['id'], 'label' => trim((!$next['watched'] && $this->AnyWatched($items) ? '▶ Continue ' : '▶ Play ') . $next['label'])],
+            'tabs' => $tabs,
+            'many' => count($tabs) > 1,
+            'extra' => $extra,
+            'extraTitle' => $tabs ? 'More videos' : 'Videos',
+            // Nothing in the seasons plays here: your own videos of it come first.
+            'extraFirst' => $extra && !array_filter($tabs, fn($t) => $t['here'] > 0),
+        ];
+    }
+
+    private function AnyWatched(array $items): bool
+    {
+        foreach ($items as $it)
+            if ($it['watched'] || $it['pct'] > 0)
+                return true;
+        return false;
+    }
+
+    /** One episode on a show page: TVmaze's facts (when it has them), your video of it (when you have one). */
+    private function EpisodeRow(?array $it, ?array $e): array
+    {
+        $season = $e['season'] ?? $it['season'] ?? null;
+        $number = $e['number'] ?? $it['episode'] ?? null;
+        $air = !empty($e['airdate']) ? (new \DateTimeImmutable($e['airdate']))->format('M j, Y') : '';
+        $mins = !empty($e['runtime']) ? $e['runtime'] . ' min' : '';
+        return [
+            'id' => $it['id'] ?? null,
+            'number' => $number,
+            'num' => $number !== null ? (string)$number : '',
+            'label' => $this->EpisodeLabel($season, $number),
+            'name' => ($e['name'] ?? '') !== '' ? $e['name'] : (($it['epTitle'] ?? '') !== '' ? $it['epTitle'] : ($it['title'] ?? '')),
+            'meta' => implode(' · ', array_filter([$air, $it !== null ? ($it['dur'] ?: $mins) : $mins, $it !== null && $e === null ? $it['source'] : ''])),
+            'summary' => (string)($e['summary'] ?? ''),
+            'image' => ($it['thumb'] ?? '') ?: ($e['image'] ?? ''),
+            'pct' => $it['pct'] ?? 0,
+            'watched' => (bool)($it['watched'] ?? false),
+            'missing' => $it === null,
+        ];
+    }
+
+    // endregion
+
+    // region watching
 
     /** The Like / Not for me / Hide buttons' state, and where it can be opened outside. */
     private function Actions(array $it): array

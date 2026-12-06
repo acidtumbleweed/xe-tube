@@ -3,7 +3,7 @@
 // page: the players, the TV's clock and remote, and the assistant drawer. Small pieces it builds itself come from the
 // <template data-tpl> elements in pages/index.html (filled with text only). Data goes through /api (public/index.php).
 // Routes are in the hash: #/, #/live, #/browse, #/tv (the guide), #/tv/<number>, #/channels, #/c/<slug>, #/watch/<id>,
-// #/s/<source id>, #/search/<q>, #/sources, #/settings. It works like a cable box: the arrow keys move a highlight
+// #/show/<id>, #/shows, #/s/<source id>, #/search/<q>, #/sources, #/settings. It works like a cable box: the arrow keys move a highlight
 // over whatever can be picked (`spatial`), Enter picks it. Sources that are due are read again from here (refreshDue).
 
 const qs = (sel, root = document) => root.querySelector(sel);
@@ -86,7 +86,7 @@ function clock(sec) {
 const state = { view: '', lastHash: '', seq: 0 };
 
 // The top bar: which tab is lit, the clock, and solid once the page scrolls under it.
-const TAB = { home: 'home', tv: 'tv', channels: 'tv', live: 'live', browse: 'browse', s: 'browse', sources: 'sources', settings: 'settings' };
+const TAB = { home: 'home', tv: 'tv', channels: 'tv', live: 'live', browse: 'browse', s: 'browse', shows: 'browse', show: 'browse', sources: 'sources', settings: 'settings' };
 function markNav() {
   const key = state.view.startsWith('c-') ? 'browse' : TAB[state.view] ?? '';
   qsa('.top [data-nav-key]').forEach((a) => a.classList.toggle('on', a.dataset.navKey === key));
@@ -197,6 +197,25 @@ async function watchView(id) {
   });
   play(it, it.resume);
   post(`/api/marks/${id}`, { action: 'watch' }).catch(() => {});
+}
+
+/** A show's page: the season tabs switch which season's episodes show (Enter or a click). */
+async function showView(id) {
+  const el = await draw('/view/show/' + id);
+  if (!el) return;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-season]');
+    if (!b) return;
+    qsa('[data-season]', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    qsa('[data-season-panel]', el).forEach((p) => p.classList.toggle('off', p.dataset.seasonPanel !== b.dataset.season));
+    const panel = qs(`[data-season-panel="${b.dataset.season}"]`, el);
+    if (panel?.dataset.lazy === 'true') {
+      panel.dataset.lazy = 'false';
+      view(`/view/show/${id}?season=${encodeURIComponent(b.dataset.season)}`)
+        .then((html) => panel.replaceChildren(frag(html)))
+        .catch((err) => { panel.dataset.lazy = 'true'; toast(err.message, true); });
+    }
+  });
 }
 
 /** Where it plays on its own site (the server says for the watch page; live channels on the TV work it out here). */
@@ -1004,6 +1023,10 @@ async function settingsView() {
     if (!await ageBox()) return;
     if (await save({ adult: true, confirm_age: true }, 'Adult content is shown.')) { settingsView(); }
   };
+  qs('[data-tvmaze]', el).onclick = async (e) => {
+    const on = !e.currentTarget.classList.contains('on');
+    if (await save({ tvmaze: on }, on ? 'Show pages ask TVmaze.' : 'Show pages list only what your sources have.')) settingsView();
+  };
   qs('[data-forget]', el).onclick = async () => {
     if (!await confirmBox('Forget your history?', 'Continue watching, likes, dislikes and hidden videos are cleared. This can\'t be undone.', 'Forget')) return;
     try { await post('/api/forget'); toast('Forgotten.'); } catch (err) { toast(err.message, true); }
@@ -1290,6 +1313,8 @@ async function route() {
     else if (page === 'channels') await channelsView();
     else if (page === 'c') await draw('/view/category/' + encodeURIComponent(decodeURIComponent(arg)));
     else if (page === 'watch') await watchView(Number(arg));
+    else if (page === 'show') await showView(Number(arg));
+    else if (page === 'shows') await draw('/view/shows');
     else if (page === 's') await draw('/view/source/' + Number(arg));
     else if (page === 'search') await searchView(decodeURIComponent(arg));
     else if (page === 'sources') await sourcesView();

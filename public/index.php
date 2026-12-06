@@ -6,7 +6,7 @@
  *   GET  /                                    the page's frame (pages/index.html); js/tube.js fills it with views:
  *   GET  /view/{name}[/{id}]?…                a view as HTML, drawn on the server from phpxe pages/view + components
  *        (src/Views.php: home, categories, category/{slug}?page=, live, source/{id}?page=, search?q=, watch/{id},
- *        actions/{id}, guide?from=, tv/{number}, channels, channel-form[/{id}], sources, source-row/{id}, settings,
+ *        show/{id} (a show's seasons and episodes; asks TVmaze when it's due), shows, actions/{id}, guide?from=, tv/{number}, channels, channel-form[/{id}], sources, source-row/{id}, settings,
  *        onboarding). Times are in the zone of the cookie `tz` (the page sets it).
  *   GET  /media/{item}                        a file from a folder source (Range requests, for seeking)
  *   GET  /api/home, /api/categories, /api/category/{slug}?page=, /api/live, /api/search?q=, /api/items/{id},
@@ -35,6 +35,7 @@ use XeTube\Categories;
 use XeTube\Db;
 use XeTube\Media;
 use XeTube\Settings;
+use XeTube\Shows;
 use XeTube\SourceError;
 use XeTube\Sources;
 use XeTube\Taste;
@@ -69,10 +70,12 @@ $sources = new Sources($db);
 $taste = new Taste($db);
 $settings = new Settings($db, $taste);
 $sources->InstallLineup();
+$shows = new Shows($db);
+$shows->EnsureTagged();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
 $tv = fn() => new Tv($db, $catalog(), $settings->Adult());
 $assistant = fn() => Assistant::ForApp($dataDir, $db, $sources, $tv(), $settings->Adult());
-$views = fn() => new Views(dirname(__DIR__) . '/build', $catalog, $tv, $sources, $settings, $desktop, (string)($_COOKIE['tz'] ?? ''));
+$views = fn() => new Views(dirname(__DIR__) . '/build', $catalog, $tv, $sources, $settings, $desktop, (string)($_COOKIE['tz'] ?? ''), null, $shows);
 $route = fn(string $re) => preg_match($re, $path, $m) ? $m[1] : null;
 
 if ($method === 'GET' || $method === 'HEAD')

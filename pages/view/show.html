@@ -1,0 +1,36 @@
+<div class="show-page" data-show="{show[id]}">
+    <section class="hero show-hero" style="{show[bg]}">
+        <div class="hero-body">
+            <if cond="{show[poster]}"><img class="poster" src="{show[poster]}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></if>
+            <div>
+                <div class="hero-kicker">{show[kicker]}</div>
+                <h1>{show[name]}</h1>
+                <div class="meta">{show[meta]}</div>
+                <if cond="{show[summary]}"><p class="show-sum">{show[summary]}</p></if>
+                <div class="hero-btns">
+                    <if cond="{play}"><a class="btn primary big" href="#/watch/{play[id]}" data-show-play>{play[label]}</a></if>
+                    <if cond="{show[credit]}"><button type="button" class="btn big glass" data-open="{show[credit]}">TVmaze ↗</button></if>
+                </div>
+            </div>
+        </div>
+    </section>
+    <div class="show-body">
+        <if cond="{extraFirst}">
+            <section class="season"><div class="season-head"><h2>Your videos</h2></div><item-grid items="{extra}" /></section>
+        </if>
+        <if cond="{tabs}">
+            <if cond="{many}">
+            <div class="season-tabs" role="tablist">
+                <foreach collection="{tabs}" as="t"><button type="button" class="season-tab" class:on="{t[on]}" role="tab" data-season="{t[key]}">{t[label]}</button></foreach>
+            </div>
+            </if>
+            <foreach collection="{tabs}" as="t">
+            <section class="season" class:off="{t[off]}" data-season-panel="{t[key]}" data-lazy="{t[lazy]}"><show-season t="{t}" /></section>
+            </foreach>
+        </if>
+        <if cond="{extra}"><if not cond="{extraFirst}">
+            <section class="season"><div class="season-head"><h2>{extraTitle}</h2></div><item-grid items="{extra}" /></section>
+        </if></if>
+        <p class="credit muted small">{show[from]}<if cond="{show[credit]}"> · Show information from <a href="#" data-open="{show[credit]}">TVmaze</a> (CC BY-SA)</if></p>
+    </div>
+</div>

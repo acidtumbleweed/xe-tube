@@ -96,6 +96,41 @@ final class Archive
     }
 
     /**
+     * Every episode inside one item (a show or a season uploaded as one: "Bonanza public domain episodes"): one playable
+     * MP4 per video (h.264 first, then MPEG4, then the 512 kb copy), files in folders too, with the season and episode
+     * its name says, in order. At most `MAX_FILES`.
+     * @return list<array{name: string, url: string, seconds: int, season: ?int, episode: ?int}>
+     */
+    public static function Files(string $id): array
+    {
+        if (!preg_match('~^[\w.\-]+$~', $id))
+            return [];
+        $files = Http::Json('https://archive.org/metadata/' . rawurlencode($id) . '/files')['result'] ?? [];
+        $best = [];
+        foreach (is_array($files) ? $files : [] as $f)
+        {
+            $name = (string)($f['name'] ?? '');
+            if (!str_ends_with(strtolower($name), '.mp4') || str_contains("/$name/", '/../'))
+                continue;
+            $stem = preg_replace('~(?:\.ia|_512kb)?\.mp4$~i', '', $name);
+            $rank = match ((string)($f['format'] ?? '')) { 'h.264' => 4, 'h.264 IA' => 3, 'MPEG4' => 2, '512Kb MPEG4' => 1, default => 0 };
+            if (!isset($best[$stem]) || $rank > $best[$stem]['rank'])
+                $best[$stem] = ['rank' => $rank, 'name' => $name, 'seconds' => Duration::Parse($f['length'] ?? 0)];
+        }
+        $out = [];
+        foreach ($best as $stem => $f)
+        {
+            $n = \XeTube\Episodes::Numbers(basename($stem));
+            $out[] = ['name' => basename($stem), 'url' => 'https://archive.org/download/' . rawurlencode($id) . '/' . implode('/', array_map('rawurlencode', explode('/', $f['name']))),
+                'seconds' => $f['seconds'], 'season' => $n['season'], 'episode' => $n['episode']];
+        }
+        usort($out, fn($a, $b) => [$a['season'] ?? 0, $a['episode'] ?? 0] <=> [$b['season'] ?? 0, $b['episode'] ?? 0] ?: strnatcasecmp($a['name'], $b['name']));
+        return array_slice($out, 0, self::MAX_FILES);
+    }
+
+    public const MAX_FILES = 500;
+
+    /**
      * Film and TV collections the Archive finds for words: [{collection, name, items, about}], most downloaded first.
      */
     public static function SearchCollections(string $q, int $limit = 10): array
