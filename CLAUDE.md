@@ -41,6 +41,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   the HTML and wires events. JS builds markup only for players, the TV clock/remote, and small `<template data-tpl>`
   pieces in pages/index.html filled with textContent (`tpl()`). Data the JS needs rides in data attributes as JSON.
   A bool attribute on a plain element prints "true"/"false": use `x-option`/`x-checkbox` (`{...rest}`).
+- **It looks and works like a cable box / on-demand service**, not a website: a top bar (tabs, search, icons, clock) over
+  the page, the home page's featured programme stays at the top and follows the tile you're on, rows of tiles, Browse =
+  category tiles, a guide with an info panel and a lit cell. The arrow keys move a highlight over anything you can pick
+  (`spatial` in tube.js: sideways stays in its row; the guide pages by three hours at its edges; the TV page keeps ↑/↓
+  for channels); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script

@@ -2,16 +2,17 @@
 
 Your own on-demand TV. xe-tube takes the sources you give it (YouTube channels and playlists, Internet Archive
 collections, IPTV playlists, PeerTube sites, video feeds, folders of your own videos), sorts everything they offer into
-categories, and lets you browse it like a streaming service: a home page of rows, Live TV, categories, search, and a
-player. It learns what you like from what you watch, like and hide. A [phpxe-desktop](https://github.com/acidtumbleweed/phpxe-desktop)
+categories, and lets you browse it like a cable box or a streaming service: a home page of rows under the programme
+you're on, a channel guide, Live TV, Browse, search, and a player. The arrow keys work like a remote: they move the
+highlight, Enter picks. It learns what you like from what you watch, like and hide. A [phpxe-desktop](https://github.com/acidtumbleweed/phpxe-desktop)
 app: one file that brings its own PHP.
 
 ![Home](docs/screenshots/home.jpg)
 
 | | |
 |---|---|
-| ![Live TV](docs/screenshots/live.jpg) | ![A category](docs/screenshots/category.jpg) |
-| ![Watching](docs/screenshots/watch.jpg) | ![Sources](docs/screenshots/sources.png) |
+| ![The guide](docs/screenshots/guide.jpg) | ![Browse](docs/screenshots/browse.jpg) |
+| ![Live TV](docs/screenshots/live.jpg) | ![Sources](docs/screenshots/sources.png) |
 
 ## Out of the box
 
@@ -127,7 +128,7 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `pages/view/*.html`, `components/*.html` | the screens and their parts as phpxe templates (`composer build` → build/) |
 | `pages/index.html` | the shell, plus the small `<template data-tpl>` pieces the page fills in itself |
 | `public/index.php` | the API and /view routes |
-| `public/js/tube.js` | the page: puts views in place and wires them, the players, the TV clock and remote, the assistant |
+| `public/js/tube.js` | the page: puts views in place and wires them, the arrow-key remote (`spatial`), the players, the TV clock and channel keys, the assistant |
 
 Releases: push a tag `v<version>` (the same as `phpxe-desktop.json`'s) and `.github/workflows/release.yml` builds and
 signs one file per architecture (`bin/release.sh`).

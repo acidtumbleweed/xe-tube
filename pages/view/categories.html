@@ -1,1 +1,11 @@
-<foreach collection="{categories}" as="c"><a href="#/c/{c[slug]}" data-nav-key="c-{c[slug]}"><span class="ic">{c[icon]}</span> {c[label]}</a><else /><span class="small muted nav-note">Reading your sources…</span></foreach>
+<div class="page">
+    <page-head><h1>Browse</h1><span class="muted">{count}</span></page-head>
+    <div class="cat-grid">
+        <a class="cat-tile tile-tv" href="#/tv"><span class="cat-ic">📺</span><b>TV guide</b><span>What's on every channel</span></a>
+        <a class="cat-tile tile-live" href="#/live"><span class="cat-ic"><span class="live-dot"></span></span><b>Live TV</b><span>Around-the-clock streams</span></a>
+        <foreach collection="{categories}" as="c">
+            <a class="cat-tile" href="#/c/{c[slug]}" style="--hue:{c[hue]}"><span class="cat-ic">{c[icon]}</span><b>{c[label]}</b><span>{c[items]}</span></a>
+        </foreach>
+    </div>
+    <if not cond="{categories}"><empty-state>Reading your sources…</empty-state></if>
+</div>

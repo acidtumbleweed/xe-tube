@@ -2,8 +2,9 @@
 // src/Views.php) and put in place here; this script routes, wires what's on screen, and runs what has to live in the
 // page: the players, the TV's clock and remote, and the assistant drawer. Small pieces it builds itself come from the
 // <template data-tpl> elements in pages/index.html (filled with text only). Data goes through /api (public/index.php).
-// Routes are in the hash: #/, #/live, #/tv (the guide), #/tv/<number>, #/channels, #/c/<slug>, #/watch/<id>,
-// #/s/<source id>, #/search/<q>, #/sources, #/settings. Sources that are due are read again from here (refreshDue).
+// Routes are in the hash: #/, #/live, #/browse, #/tv (the guide), #/tv/<number>, #/channels, #/c/<slug>, #/watch/<id>,
+// #/s/<source id>, #/search/<q>, #/sources, #/settings. It works like a cable box: the arrow keys move a highlight
+// over whatever can be picked (`spatial`), Enter picks it. Sources that are due are read again from here (refreshDue).
 
 const qs = (sel, root = document) => root.querySelector(sel);
 const qsa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -84,14 +85,20 @@ function clock(sec) {
 
 const state = { view: '', lastHash: '', seq: 0 };
 
-async function loadCategories() {
-  qs('[data-cats]').replaceChildren(frag(await view('/view/categories')));
-  markNav();
-}
-
+// The top bar: which tab is lit, the clock, and solid once the page scrolls under it.
+const TAB = { home: 'home', tv: 'tv', channels: 'tv', live: 'live', browse: 'browse', s: 'browse', sources: 'sources', settings: 'settings' };
 function markNav() {
-  qsa('.side a[data-nav-key]').forEach((a) => a.classList.toggle('on', a.dataset.navKey === state.view));
+  const key = state.view.startsWith('c-') ? 'browse' : TAB[state.view] ?? '';
+  qsa('.top [data-nav-key]').forEach((a) => a.classList.toggle('on', a.dataset.navKey === key));
 }
+const top = qs('[data-top]');
+const solidTop = () => top.classList.toggle('solid', main.scrollTop > 8 || !!qs('.page, .watch', main));
+main.addEventListener('scroll', solidTop, { passive: true });
+function tick() {
+  qs('[data-clock]').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+tick();
+setInterval(tick, 5000);
 
 function loading() {
   main.replaceChildren(tpl('loading'));
@@ -126,8 +133,30 @@ main.addEventListener('click', async (e) => {
 
 async function homeView() {
   const el = await draw('/view/home');
-  loadCategories().catch(() => {});
-  if (el?.dataset.onboard === 'true') onboarding().catch(() => {});
+  if (!el) return;
+  if (el.dataset.onboard === 'true') onboarding().catch(() => {});
+  const hero = qs('[data-hero]', el);
+  if (!hero) return;
+  // The picture and words at the top follow the tile you're on (at once with the keys, after a moment with the mouse).
+  let timer = 0;
+  const show = (card) => {
+    const title = qs('.card-title', card)?.textContent ?? '';
+    if (qs('[data-hero-title]', hero).textContent === title) return;
+    const pic = card.dataset.thumb || '';
+    hero.style.backgroundImage = pic ? [pic.replace('hqdefault', 'maxresdefault'), pic].map((u) => `url(${JSON.stringify(u)})`).join(', ') : 'none';
+    qs('[data-hero-kicker]', hero).textContent = qs('.row-title', card.closest('.row'))?.textContent.trim() ?? '';
+    qs('[data-hero-title]', hero).textContent = title;
+    qs('[data-hero-meta]', hero).textContent = qs('.card-meta', card)?.textContent ?? '';
+    qs('[data-hero-play]', hero).href = card.getAttribute('href');
+    qs('[data-hero-more]', hero).href = '#/s/' + card.dataset.src;
+    qs('[data-hero-source]', hero).textContent = 'More from ' + (card.dataset.srcName || '');
+  };
+  el.addEventListener('focusin', (e) => { const c = e.target.closest('.rows .card:not(.see-all)'); if (c) { clearTimeout(timer); show(c); } });
+  el.addEventListener('mouseover', (e) => {
+    const c = e.target.closest('.rows .card:not(.see-all)');
+    clearTimeout(timer);
+    if (c) timer = setTimeout(() => show(c), 450);
+  });
 }
 
 async function searchView(q) {
@@ -347,6 +376,41 @@ async function guideView(from = null) {
   const timer = setInterval(place, 30000);
   stopPlayer = () => clearInterval(timer);
   qsa('[data-shift]', el).forEach((b) => b.onclick = () => guideView(b.dataset.shift ? Number(b.dataset.shift) : null).catch(failed));
+
+  // The panel at the top describes the lit cell; the mouse and the arrow keys both light one.
+  const info = qs('[data-guide-info]', el);
+  const pick = (slot) => {
+    if (!slot?.dataset.what) return;
+    qsa('.slot.sel', el).forEach((x) => x !== slot && x.classList.remove('sel'));
+    slot.classList.add('sel');
+    qs('[data-gi-ch]', info).textContent = slot.closest('.guide-row')?.dataset.chan ?? '';
+    qs('[data-gi-what]', info).textContent = slot.dataset.what;
+    qs('[data-gi-when]', info).textContent = slot.dataset.range;
+    qs('[data-gi-info]', info).textContent = slot.dataset.info;
+    const pic = qs('[data-gi-pic]', info);
+    if (slot.dataset.thumb) pic.style.backgroundImage = `url(${JSON.stringify(slot.dataset.thumb)})`;
+    else pic.removeAttribute('style');
+  };
+  el.addEventListener('focusin', (e) => pick(e.target.closest('.slot')));
+  el.addEventListener('mouseover', (e) => pick(e.target.closest('.slot')));
+  // Start on what's on now on the first channel (the row asked for when the keys paged the grid).
+  const rows = qsa('.guide-row:not(.guide-times)', el);
+  const row = rows[Math.min(tv.guideRow ?? 0, rows.length - 1)];
+  const first = row && (qs('.slot.on, .slot.live', row) || qs(tv.guideEdge === 'end' ? '.slot:last-child' : '.slot', row));
+  if (first) { pick(first); if (tv.guideRow !== undefined) first.focus(); }
+  tv.guideRow = undefined;
+  tv.guideEdge = undefined;
+}
+
+/** At the edge of the guide the arrow keys page it by three hours, staying on the same channel. */
+function guidePage(dir) {
+  const slot = document.activeElement?.closest?.('.slot');
+  const b = qs(dir > 0 ? '[data-shift]:last-of-type' : '[data-shift]:first-of-type');
+  if (!slot || !b || !b.dataset.shift) return false;
+  tv.guideRow = qsa('.guide-row:not(.guide-times)').indexOf(slot.closest('.guide-row'));
+  tv.guideEdge = dir > 0 ? 'start' : 'end';
+  b.click();
+  return true;
 }
 
 async function tvView(number) {
@@ -659,7 +723,6 @@ async function sourcesView() {
       const r = await post('/api/sources/add', { ...f, live: !!f.live, adult: !!f.adult });
       if (r.source.error) toast(`Added ${r.source.name}, but: ${r.source.error}`, true);
       else toast(`Added ${r.source.name}: ${plural(r.source.items, 'item', 'items')}.`);
-      await loadCategories();
       sourcesView();
     } catch (err) {
       msg.className = 'small bad-text';
@@ -682,7 +745,6 @@ async function sourcesView() {
     try {
       const r = await post(`/api/sources/${tr.dataset.id}`, { [f.dataset.f]: value });
       await redraw(tr);
-      loadCategories();
       if (f.dataset.f === 'adult' && value && el.dataset.adult !== 'true') toast(`${r.source.name} is now hidden: turn adult content on in Settings to see it.`);
     } catch (err) { toast(err.message, true); if (f.type === 'checkbox') f.checked = !value; }
   });
@@ -696,14 +758,12 @@ async function sourcesView() {
         const r = await post(`/api/sources/${tr.dataset.id}/refresh`);
         await redraw(tr);
         r.source.error ? toast(r.source.error, true) : toast(`${r.source.name}: ${plural(r.source.items, 'item', 'items')}.`);
-        loadCategories();
       } catch (err) { toast(err.message, true); refresh.textContent = '↻'; }
     } else if (e.target.closest('[data-remove]')) {
       if (!await confirmBox(`Remove ${tr.dataset.name}?`, 'Its videos leave your rows. A default source can be put back with “Restore the default lineup”.', 'Remove')) return;
       try {
         await post(`/api/sources/${tr.dataset.id}/remove`);
         tr.remove();
-        loadCategories();
       } catch (err) { toast(err.message, true); }
     }
   });
@@ -747,11 +807,11 @@ async function settingsView() {
     save({ [s.dataset.setting]: s.hasAttribute('data-number') ? Number(s.value) : s.value }, s.dataset.note));
   qs('[data-adult]', el).onclick = async () => {
     if (el.dataset.adult === 'true') {
-      if (await save({ adult: false }, 'Adult content is hidden.')) { loadCategories(); settingsView(); }
+      if (await save({ adult: false }, 'Adult content is hidden.')) { settingsView(); }
       return;
     }
     if (!await ageBox()) return;
-    if (await save({ adult: true, confirm_age: true }, 'Adult content is shown.')) { loadCategories(); settingsView(); }
+    if (await save({ adult: true, confirm_age: true }, 'Adult content is shown.')) { settingsView(); }
   };
   qs('[data-forget]', el).onclick = async () => {
     if (!await confirmBox('Forget your history?', 'Continue watching, likes, dislikes and hidden videos are cleared. This can\'t be undone.', 'Forget')) return;
@@ -814,7 +874,7 @@ async function onboarding() {
 
 let refreshing = false;
 
-// Reads every due source (or all with `all`), PARALLEL at a time; the side bar says how far it got. The home page is
+// Reads every due source (or all with `all`), PARALLEL at a time; the top bar says how far it got. The home page is
 // drawn again when it was empty, and once at the end if it's still the page on screen.
 async function refreshDue(all = false) {
   if (refreshing) return;
@@ -845,7 +905,6 @@ async function refreshDue(all = false) {
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
-    await loadCategories();
     if (state.view === 'home' && main.scrollTop < 50) homeView().catch(() => {});
     if (state.view === 'sources') sourcesView().catch(() => {});
   } catch (err) {
@@ -940,7 +999,6 @@ async function applyProposal(ti, pi) {
   drawAssistant();
   // The page behind follows when it shows what changed.
   if (['channels', 'sources', 'tv-guide'].includes(state.view === 'tv' && !qs('.tv') ? 'tv-guide' : state.view)) { state.lastHash = ''; route(); }
-  loadCategories().catch(() => {});
 }
 
 qs('[data-assist-open]').onclick = () => (qs('[data-assist]').hidden ? openAssistant() : (qs('[data-assist]').hidden = true));
@@ -968,6 +1026,53 @@ qs('[data-assist-log]').addEventListener('click', async (e) => {
   }
 });
 
+// region the remote: arrow keys move the highlight
+
+const PICKABLE = 'a[href], button:not([disabled]), select, input, textarea, [tabindex="0"]';
+/** Moves focus to the nearest thing in that direction (on screen or just off it in a row); false when there is none. */
+function spatial(dir) {
+  const scope = qs('[data-modal]').hidden ? document : qs('[data-dialog]');
+  const all = qsa(PICKABLE, scope).filter((x) => x.tabIndex >= 0 && !x.closest('[hidden], .assist') && x.getClientRects().length);
+  const cur = document.activeElement;
+  if (!all.includes(cur)) {
+    const root = scope === document ? main : scope;
+    const start = ['.slot.sel', '.rows .card', '.card', '.cat-tile', '.slot', 'a[href]', 'button'].map((q) => all.find((x) => root.contains(x) && x.matches(q))).find(Boolean);
+    start?.focus({ preventScroll: true });
+    start?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return !!start;
+  }
+  const r = cur.getBoundingClientRect();
+  const across = dir === 'left' || dir === 'right';
+  let best = null, bestScore = Infinity;
+  for (const x of all) {
+    if (x === cur || x.contains(cur) || cur.contains(x)) continue;
+    const c = x.getBoundingClientRect();
+    // How far along the way it goes (edge to edge), and how far off to the side.
+    const ahead = { right: c.left - r.right, left: r.left - c.right, down: c.top - r.bottom, up: r.top - c.bottom }[dir];
+    const centre = across ? (c.left + c.right - r.left - r.right) / 2 : (c.top + c.bottom - r.top - r.bottom) / 2;
+    if (ahead < -Math.min(r.width, r.height, c.width, c.height) / 2 || (dir === 'right' || dir === 'down' ? centre <= 1 : centre >= -1)) continue;
+    const side = across ? Math.max(0, c.top - r.bottom, r.top - c.bottom) : Math.max(0, c.left - r.right, r.left - c.right);
+    if (across && side > 0) continue; // sideways stays in its row: at the end of one, nothing (the guide pages instead)
+    const off = across ? Math.abs((c.top + c.bottom - r.top - r.bottom) / 2) : Math.abs((c.left + c.right - r.left - r.right) / 2);
+    const score = Math.max(0, ahead) + side * 6 + off * (across ? 0.5 : 0.25);
+    if (score < bestScore) { best = x; bestScore = score; }
+  }
+  if (!best) return false;
+  best.focus({ preventScroll: true });
+  best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  return true;
+}
+
+document.addEventListener('keydown', (e) => {
+  const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+  if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const a = document.activeElement;
+  if (/TEXTAREA|SELECT/.test(a?.tagName || '') || (a?.tagName === 'INPUT' && !/checkbox|radio|button/.test(a.type) && (dir === 'left' || dir === 'right'))) return;
+  if (state.view === 'tv' && qs('[data-player]')) return; // the TV's own remote: ↑/↓ change channel
+  if (spatial(dir)) { e.preventDefault(); return; }
+  if (state.view === 'tv' && (dir === 'left' || dir === 'right') && guidePage(dir === 'right' ? 1 : -1)) e.preventDefault();
+});
+
 // endregion
 
 // region routing
@@ -987,6 +1092,7 @@ async function route() {
   try {
     if (page === '') await homeView();
     else if (page === 'live') await draw('/view/live');
+    else if (page === 'browse') await draw('/view/categories');
     else if (page === 'tv' && arg) await tvView(Number(arg));
     else if (page === 'tv') await guideView();
     else if (page === 'channels') await channelsView();
@@ -1000,6 +1106,7 @@ async function route() {
   } catch (err) {
     failed(err);
   }
+  solidTop();
 }
 
 window.addEventListener('hashchange', () => { state.lastHash = ''; route(); });
@@ -1010,7 +1117,6 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('pagehide', () => stopPlayer());
 
 route();
-if (state.view !== 'home') loadCategories().catch(() => {});
 refreshDue();
 setInterval(() => refreshDue(), 15 * 60 * 1000);
 

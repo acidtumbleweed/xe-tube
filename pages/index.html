@@ -1,26 +1,27 @@
 <layout title="xe-tube" script="tube">
 <div class="app">
-    <aside class="side">
-        <a class="brand" href="#/"><img src="/icon.png" alt="" width="28" height="28"> xe-tube</a>
+    <div class="screen">
+    <header class="top" data-top>
+        <a class="brand" href="#/"><img src="/icon.png" alt="" width="30" height="30"> <span>xe-tube</span></a>
+        <nav class="tabs" data-nav aria-label="Main">
+            <a href="#/" data-nav-key="home">Home</a>
+            <a href="#/tv" data-nav-key="tv">Guide</a>
+            <a href="#/live" data-nav-key="live"><span class="live-dot"></span> Live</a>
+            <a href="#/browse" data-nav-key="browse">Browse</a>
+        </nav>
+        <span class="grow"></span>
+        <span class="small muted updating" data-updating hidden></span>
         <form class="search" data-search role="search">
             <input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off">
         </form>
-        <nav class="nav" data-nav>
-            <a href="#/" data-nav-key="home"><span class="ic">⌂</span> Home</a>
-            <a href="#/tv" data-nav-key="tv"><span class="ic">📺</span> TV guide</a>
-            <a href="#/live" data-nav-key="live"><span class="ic live-dot"></span> Live TV</a>
-        </nav>
-        <h3 class="side-head">Categories</h3>
-        <nav class="nav cats" data-cats></nav>
-        <nav class="nav foot">
-            <button type="button" class="nav-btn" data-assist-open><span class="ic">✨</span> Assistant</button>
-            <a href="#/sources" data-nav-key="sources"><span class="ic">⚙</span> Sources</a>
-            <a href="#/settings" data-nav-key="settings"><span class="ic">☰</span> Settings</a>
-        </nav>
-        <p class="small muted updating" data-updating hidden></p>
-    </aside>
+        <button type="button" class="icon-btn" data-assist-open title="Assistant" aria-label="Assistant">✨</button>
+        <a class="icon-btn" href="#/sources" data-nav-key="sources" title="Sources" aria-label="Sources">📡</a>
+        <a class="icon-btn" href="#/settings" data-nav-key="settings" title="Settings" aria-label="Settings">⚙</a>
+        <time class="clock" data-clock></time>
+    </header>
 
     <main class="main" data-main></main>
+    </div>
 
     <aside class="assist" data-assist hidden aria-label="Assistant">
         <header class="assist-head"><h2>Assistant</h2><span class="grow"></span>

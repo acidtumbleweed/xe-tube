@@ -36,7 +36,7 @@ final class Views
         $arg = $m[2] ?? '';
         return match ($m[1]) {
             'home' => $this->Render('view/home', $this->Home()),
-            'categories' => $this->Render('view/categories', ['categories' => $this->NavCategories()]),
+            'categories' => $this->Render('view/categories', $this->Browse()),
             'category' => $page > 0 ? $this->Render('view/more', $this->CategoryMore($arg, $page)) : $this->Render('view/category', $this->Category($arg)),
             'live' => $this->Render('view/live', $this->Live()),
             'source' => $page > 0 ? $this->Render('view/more', $this->SourceMore((int)$arg, $page)) : $this->Render('view/source', $this->Source((int)$arg)),
@@ -160,6 +160,13 @@ final class Views
         return array_values(array_filter(($this->catalog)()->Categories(), fn($c) => $c['count'] > 0));
     }
 
+    /** Browse: a tile per category that has anything in it. */
+    private function Browse(): array
+    {
+        $cats = array_map(fn($c) => $c + ['hue' => crc32($c['slug']) % 360, 'items' => self::Plural($c['count'], 'video', 'videos')], $this->NavCategories());
+        return ['categories' => $cats, 'count' => self::Plural(count($cats), 'category', 'categories')];
+    }
+
     private function Home(): array
     {
         $d = ($this->catalog)()->Home();
@@ -198,7 +205,7 @@ final class Views
 
     private function Live(): array
     {
-        $groups = array_map(fn($g) => ['items' => $this->Cards($g['items'])] + $g, ($this->catalog)()->LiveGuide()['groups']);
+        $groups = array_map(fn($g) => ['items' => $this->Cards($g['items'])] + $g + ['link' => '', 'icon' => ''], ($this->catalog)()->LiveGuide()['groups']);
         return ['groups' => $groups, 'count' => self::Plural(array_sum(array_map(fn($g) => count($g['items']), $groups)), 'channel', 'channels') . ' on now'];
     }
 
@@ -283,7 +290,7 @@ final class Views
         {
             $blocks = [];
             if ($c['live'] !== null)
-                $blocks[] = ['kind' => 'live', 'title' => $c['live']['title']];
+                $blocks[] = ['kind' => 'live', 'title' => $c['live']['title'], 'range' => 'Live now', 'thumb' => (string)$c['live']['thumb'], 'info' => $c['live']['source']];
             elseif (!$c['slots'])
                 $blocks[] = ['kind' => 'empty'];
             else
@@ -313,7 +320,9 @@ final class Views
                         'width' => round($pct($g['endsAt']) - $pct($g['startsAt']), 3),
                         'title' => $one !== null ? $one['title'] : count($g['items']) . ' short videos',
                         'when' => $this->Hm($g['startsAt']) . ($one !== null && $one['duration'] ? ' · ' . self::Clock($one['length']) : ''),
-                        'tip' => $one !== null ? $one['title'] . ' · ' . $this->Hm($one['startsAt']) . '–' . $this->Hm($one['endsAt'])
+                        'range' => $this->Hm($g['startsAt']) . ' – ' . $this->Hm($g['endsAt']) . ($one !== null && $one['duration'] ? ' · ' . self::Clock($one['length']) : ''),
+                        'thumb' => (string)($one ?? $g['items'][0])['thumb'],
+                        'info' => $one !== null ? $one['source'] . ($one['published'] ? ' · ' . $this->Ago($one['published']) : '')
                             : implode("\n", array_map(fn($x) => $this->Hm($x['startsAt']) . '  ' . $x['title'], $g['items'])),
                     ];
                 }

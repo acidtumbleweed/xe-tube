@@ -1,11 +1,11 @@
 <section class="row">
     <div class="row-head">
         <h2 class="row-title"><if cond="{row[icon]}">{row[icon]} </if>{row[title]}</h2>
-        <if cond="{row[link]}"><a class="more" href="{row[link]}">See all ›</a></if>
+        <if cond="{row[link]}"><a class="more" href="{row[link]}" tabindex="-1">See all ›</a></if>
     </div>
     <div class="strip-wrap">
-        <button type="button" class="scroll-btn left" data-scroll="-1" aria-label="Back">‹</button>
-        <div class="strip"><foreach collection="{row[items]}" as="it"><item-card it="{it}" /></foreach></div>
-        <button type="button" class="scroll-btn right" data-scroll="1" aria-label="More">›</button>
+        <button type="button" class="scroll-btn left" data-scroll="-1" tabindex="-1" aria-label="Back">‹</button>
+        <div class="strip"><foreach collection="{row[items]}" as="it"><item-card it="{it}" /></foreach><if cond="{row[link]}"><a class="card see-all" href="{row[link]}"><div class="thumb"><span>See all<b>›</b></span></div><div class="card-title">{row[title]}</div></a></if></div>
+        <button type="button" class="scroll-btn right" data-scroll="1" tabindex="-1" aria-label="More">›</button>
     </div>
 </section>

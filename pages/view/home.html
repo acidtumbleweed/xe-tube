@@ -1,13 +1,15 @@
-<div data-view-home data-onboard="{onboard}">
+<div class="tvhome" data-view-home data-onboard="{onboard}">
 <if cond="{rows}">
     <if cond="{hero}">
-    <section class="hero" style="{hero[bg]}">
+    <section class="hero" data-hero style="{hero[bg]}">
         <div class="hero-body">
-            <div class="hero-kicker">{hero[kicker]}</div>
-            <h1>{hero[title]}</h1>
-            <div class="meta">{hero[heroMeta]}</div>
-            <a class="btn primary" href="#/watch/{hero[id]}">▶ Play</a>
-            <a class="btn" href="#/s/{hero[sourceId]}">More from {hero[source]}</a>
+            <div class="hero-kicker" data-hero-kicker>{hero[kicker]}</div>
+            <h1 data-hero-title>{hero[title]}</h1>
+            <div class="meta" data-hero-meta>{hero[heroMeta]}</div>
+            <div class="hero-btns">
+                <a class="btn primary big" href="#/watch/{hero[id]}" data-hero-play>▶ Play</a>
+                <a class="btn big glass" href="#/s/{hero[sourceId]}" data-hero-more><span data-hero-source>More from {hero[source]}</span></a>
+            </div>
         </div>
     </section>
     </if>
