@@ -571,6 +571,13 @@ a.guide-ch:focus-visible .num { color: #fff; }
 .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 220px; overflow-y: auto;
     padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .pick-list .check { display: flex; gap: 6px; align-items: center; }
+.pick-list:has(.pick-group) { display: block; max-height: 340px; }
+.pick-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; margin-bottom: 10px; }
+.pick-group h4 { grid-column: 1 / -1; margin: 4px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pick-group .check[hidden], .pick-group[hidden] { display: none; }
+.pick-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.pick-tools input[type=search] { flex: 1; min-width: 180px; }
+.pick-pools { margin-bottom: 8px; align-items: center; }
 /* endregion */
 
 @media (max-width: 1100px) {
@@ -624,7 +631,7 @@ a.guide-ch:focus-visible .num { color: #fff; }
 .section-title { margin: 8px 0 12px; }
 .grid.spaced { margin-bottom: 30px; }
 .chips.spaced { margin-bottom: 20px; }
-.field.top { margin-top: 12px; }
+.field.gap-top { margin-top: 12px; }
 .more-wrap { text-align: center; margin-top: 26px; }
 .more-wrap:empty { display: none; }
 .acts { text-align: right; white-space: nowrap; }

@@ -760,7 +760,11 @@ final class Views
             'mix' => $mix,
             'orders' => array_map(fn($k, $v) => ['value' => $k, 'label' => $v, 'selected' => $k === $order], array_keys(Tv::ORDERS), Tv::ORDERS),
             'categories' => array_map(fn($x) => $x + ['on' => in_array($x['slug'], $r['categories'] ?? [], true)], Categories::List($this->settings->Adult())),
-            'sources' => array_map(fn($s) => $s + ['on' => in_array($s['id'], $r['sources'] ?? [], true)], $this->SourceList()),
+            'groups' => $this->SourceGroups($r['sources'] ?? []),
+            // Pools (and other mixes) whose sources can be ticked in one go.
+            'pools' => array_values(array_map(fn($p) => ['name' => $p['name'], 'ids' => implode(',', $p['sources']), 'count' => count($p['sources'])],
+                array_filter(($this->tv)()->Pools(), fn($p) => $p['sources'] && $p['id'] !== ($c['id'] ?? 0)))),
+            'picked' => count($r['sources'] ?? []),
             'words' => implode(', ', $r['words'] ?? []),
         ];
     }
@@ -774,6 +778,24 @@ final class Views
     {
         $adult = $this->settings->Adult();
         return array_values(array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name']], array_filter($this->sources->All(), fn($s) => $adult || !$s['adult'])));
+    }
+
+    /** The channel form's sources by their category (sorted item by item = "Mixed"), names A–Z, ticked as in $on. */
+    private function SourceGroups(array $on): array
+    {
+        $adult = $this->settings->Adult();
+        $by = [];
+        foreach ($this->sources->All() as $s)
+            if ($adult || !$s['adult'])
+                $by[(string)$s['category']][] = ['id' => $s['id'], 'name' => $s['name'], 'find' => mb_strtolower($s['name']), 'on' => in_array($s['id'], $on, true)];
+        $out = [];
+        foreach (array_merge(array_column(Categories::List($adult), 'slug'), ['']) as $slug)
+            if (isset($by[$slug]))
+            {
+                usort($by[$slug], fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
+                $out[] = ['label' => $slug === '' ? 'Mixed' : Categories::Label($slug), 'icon' => $slug === '' ? '🗂' : Categories::ALL[$slug][1], 'items' => $by[$slug]];
+            }
+        return $out;
     }
 
     private function SourceCategories(): array

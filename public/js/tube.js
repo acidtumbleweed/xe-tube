@@ -1319,6 +1319,39 @@ async function channelForm(id) {
   const f = (sel) => qs(sel, box.box);
   const cats = f('[data-f-cats]');
   if (cats) cats.onclick = (e) => e.target.closest('.chip')?.classList.toggle('on');
+  const list = f('[data-f-sources]');
+  if (list) {
+    // Sources by category, a find box, only the picked ones, and a pool's sources ticked in one go.
+    const boxes = () => qsa('input[type=checkbox]', list);
+    const show = () => {
+      const w = f('[data-f-find]').value.trim().toLowerCase();
+      const only = f('[data-f-only]').checked;
+      let any = false;
+      qsa('[data-pick-group]', list).forEach((g) => {
+        let shown = 0;
+        qsa('label[data-find]', g).forEach((l) => {
+          const on = (!w || l.dataset.find.includes(w)) && (!only || qs('input', l).checked);
+          l.hidden = !on;
+          shown += on;
+        });
+        g.hidden = !shown;
+        any ||= shown > 0;
+      });
+      f('[data-f-none]').hidden = any;
+      f('[data-f-picked]').textContent = boxes().filter((b) => b.checked).length + ' picked';
+    };
+    list.onchange = show;
+    f('[data-f-find]').oninput = show;
+    f('[data-f-only]').onchange = show;
+    f('[data-f-clear]').onclick = () => { boxes().forEach((b) => { b.checked = false; }); show(); };
+    qsa('[data-f-pool]', box.box).forEach((b) => b.onclick = () => {
+      const ids = new Set(b.dataset.fPool.split(',').filter(Boolean));
+      boxes().forEach((x) => { if (ids.has(x.value)) x.checked = true; });
+      show();
+      toast(`Ticked ${plural(ids.size, 'source', 'sources')} from ${b.textContent.replace(/^＋\s*/, '').replace(/\s*\d+$/, '')}.`);
+    });
+    show();
+  }
   f('[data-no]').onclick = box.close;
   f('[data-yes]').onclick = async () => {
     const out = { name: f('[data-f-name]').value, order: f('[data-f-order]').value };

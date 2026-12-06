@@ -64,7 +64,9 @@ the tile you were on.
 ## Classic TV
 
 **TV guide** turns everything into numbered channels: each source is one (each entry of a small IPTV playlist too), and you
-can make your own in **Channels**, mixing sources, categories and words ("westerns": Movies + *western, cowboy*). Every
+can make your own in **Channels**, mixing sources, categories and words ("westerns": Movies + *western, cowboy*). The
+form lists sources by category with a find box, **Only the picked ones**, and a button per pool that ticks all of its
+sources at once (start a channel from your favourite creators' pool, then add or untick a few). Every
 channel gets a schedule made on your computer for the next day (Settings: 6 hours to a week), topped up as it runs
 out, so tuning in starts whatever is on part-way through, like real TV. Old favourites come round again least recently
 aired first; new videos premiere first.

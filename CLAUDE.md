@@ -75,6 +75,9 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   "movie/film" in the title), `Members('movies')` = the Movies page/tile and mixes by category; home rows show a
   category's own items. General sorting (`Classify`) never picks a film genre unless the item reads as a film. Changing
   words or rules = bump `Categories::VERSION` (every source sorted again once at start, `Sources::SortAgain`).
+- **Channel form** (view `channel-form`, tube.js `channelForm`): sources grouped by category (`Views::SourceGroups`),
+  a find box, only-picked, Untick all, and pool chips (`Tv::Pools` sources) that tick a pool's sources. Never name a
+  class `top` (it's the top bar's).
 - **YouTube page** (#/youtube, `Views::YouTubePage`, searches through `Sources::SearchYouTube` (kept `SEARCH_KEEP`,
   a failed or empty search falls back to the kept one: the page is redrawn after every subscribe/move, `redrawYouTube`
   keeps the scroll), `YouTube::SearchChannels` (pictures only from yt3.ggpht/

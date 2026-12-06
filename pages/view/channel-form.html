@@ -9,9 +9,17 @@
         <p class="muted small">It shows what any of the sources or categories offer; words (if any) narrow that to titles, tags or descriptions with one of them.</p>
         <h3 class="small">Categories</h3>
         <div class="chips" data-f-cats><foreach collection="{categories}" as="x"><chip-toggle c="{x}" /></foreach></div>
-        <h3 class="small">Sources</h3>
-        <div class="pick-list" data-f-sources><foreach collection="{sources}" as="x"><label class="check"><x-checkbox value="{x[id]}" checked="{x[on]}" /> {x[name]}</label></foreach></div>
-        <label class="field top">Words<input data-f-words value="{words}" placeholder="e.g. western, cowboy"></label>
+        <h3 class="small">Sources <span class="muted" data-f-picked>{picked} picked</span></h3>
+        <div class="pick-tools">
+            <input type="search" data-f-find placeholder="Find a source…" aria-label="Find a source">
+            <label class="check"><input type="checkbox" data-f-only> Only the picked ones</label>
+            <button type="button" class="btn small" data-f-clear>Untick all</button>
+        </div>
+        <if cond="{pools}"><div class="chips pick-pools"><span class="muted small">Tick a pool's sources:</span><foreach collection="{pools}" as="p"><button type="button" class="chip" data-f-pool="{p[ids]}" title="Ticks every source in it">＋ {p[name]} <span class="muted">{p[count]}</span></button></foreach></div></if>
+        <div class="pick-list" data-f-sources><foreach collection="{groups}" as="g"><div class="pick-group" data-pick-group><h4>{g[icon]} {g[label]}</h4>
+            <foreach collection="{g[items]}" as="x"><label class="check" data-find="{x[find]}"><x-checkbox value="{x[id]}" checked="{x[on]}" /> {x[name]}</label></foreach></div></foreach>
+            <p class="muted small" data-f-none hidden>No source matches.</p></div>
+        <label class="field gap-top">Words<input data-f-words value="{words}" placeholder="e.g. western, cowboy"></label>
     </if>
     <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes><if cond="{c}">Save<else />Make it</if></button></footer>
 </div>
