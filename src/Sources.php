@@ -126,6 +126,8 @@ final class Sources
     public function RestoreLineup(): int
     {
         $this->db->SetSetting('removed_builtins', null);
+        // The theme channels too (`Tv::Sync` adds back the missing ones).
+        $this->db->SetSetting('pools_offered', null);
         return $this->AddMissingBuiltins();
     }
 
@@ -142,6 +144,7 @@ final class Sources
             $db->Exec('DELETE FROM sources');
             $db->Exec('DELETE FROM shows');
             $db->SetSetting('removed_builtins', null);
+            $db->SetSetting('pools_offered', null);
             foreach (Lineup::DEFAULTS as $key => [$kind, $name, $config, $category])
                 $this->Insert($kind, $name, $config, $category, false, $key);
             $db->SetSetting('lineup_offered', $keys);
@@ -369,8 +372,7 @@ final class Sources
                     continue;
                 $seen[$ext] = true;
                 $adult = $s['adult'] || !empty($it['adult']);
-                $text = $it['title'] . ' ' . $it['tags'] . ' ' . mb_substr((string)$it['description'], 0, 300);
-                $category = $s['category'] !== '' ? $s['category'] : Categories::Classify($it['labels'] ?? [], $text);
+                $category = Categories::For($s['category'], $it['labels'] ?? [], (string)$it['title'], $it['tags'] . ' ' . mb_substr((string)$it['description'], 0, 300));
                 if ($adult && $s['category'] === '' && !empty($it['adult']))
                     $category = Categories::ADULT;
                 if (!$adult && $category === Categories::ADULT)
@@ -414,23 +416,34 @@ final class Sources
      * soon (refreshed_at cleared), which sorts each item with everything its source says. Switching adult off never
      * shows an item early: one that's adult stays so until that refresh says otherwise.
      */
-    private function Recategorize(int $id): void
+    private function Recategorize(int $id, bool $readAgain = true): void
     {
         $s = $this->Get($id);
-        $this->db->Write(function (Db $db) use ($s) {
+        $this->db->Write(function (Db $db) use ($s, $readAgain) {
             foreach ($db->All("SELECT id, title, tags, description, adult, category FROM items WHERE source_id = ? AND type <> 'episode'", [$s['id']]) as $it)
             {
                 $adult = $s['adult'] || (int)$it['adult'] === 1;
-                $category = $s['category'] !== '' ? $s['category'] : Categories::Classify([], $it['title'] . ' ' . $it['tags'] . ' ' . mb_substr($it['description'], 0, 300));
+                $category = Categories::For($s['category'], [], $it['title'], $it['tags'] . ' ' . mb_substr($it['description'], 0, 300));
                 if ($adult && $s['category'] === '' && $it['category'] === Categories::ADULT)
                     $category = Categories::ADULT;
                 if (!$adult && $category === Categories::ADULT)
                     $category = Categories::FALLBACK;
                 $db->Exec('UPDATE items SET category = ?, adult = ? WHERE id = ?', [$category, $adult ? 1 : 0, $it['id']]);
             }
-            $db->Exec('UPDATE sources SET refreshed_at = NULL WHERE id = ?', [$s['id']]);
+            if ($readAgain)
+                $db->Exec('UPDATE sources SET refreshed_at = NULL WHERE id = ?', [$s['id']]);
         });
         $this->shows->Retag($s['id']);
+    }
+
+    /** Once after the categories changed (`Categories::VERSION`): every source's items are sorted again, from what's stored. */
+    public function SortAgain(): void
+    {
+        if ((int)$this->db->Setting('categories_version', 1) >= Categories::VERSION)
+            return;
+        foreach ($this->db->All('SELECT id FROM sources') as $s)
+            $this->Recategorize((int)$s['id'], false);
+        $this->db->SetSetting('categories_version', Categories::VERSION);
     }
 
     // endregion

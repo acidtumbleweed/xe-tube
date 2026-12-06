@@ -185,8 +185,8 @@ final class YouTube
     }
 
     /**
-     * Channels YouTube finds for words: [{channel, name, handle, subscribers, about}] (its results page, filtered to
-     * channels).
+     * Channels YouTube finds for words: [{channel, name, handle, subscribers, about, thumb}] (its results page, filtered
+     * to channels; thumb = its picture on YouTube's image host, or '').
      */
     public static function SearchChannels(string $q, int $limit = 10): array
     {
@@ -204,8 +204,14 @@ final class YouTube
                 $subs = $text($c['videoCountText'] ?? null);
                 if (!str_starts_with($handle, '@'))
                     [$handle, $subs] = ['', $handle];
+                $thumbs = $c['thumbnail']['thumbnails'] ?? [];
+                $thumb = (string)(end($thumbs)['url'] ?? '');
+                if (str_starts_with($thumb, '//'))
+                    $thumb = 'https:' . $thumb;
+                if (!preg_match('~^https://yt\d\.(?:ggpht|googleusercontent)\.com/~', $thumb))
+                    $thumb = '';
                 $out[] = ['channel' => (string)$c['channelId'], 'name' => $text($c['title'] ?? null), 'handle' => $handle,
-                    'subscribers' => $subs, 'about' => mb_substr($text($c['descriptionSnippet'] ?? null), 0, 200)];
+                    'subscribers' => $subs, 'about' => mb_substr($text($c['descriptionSnippet'] ?? null), 0, 200), 'thumb' => $thumb];
                 return;
             }
             foreach ($n as $v)

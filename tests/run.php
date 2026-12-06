@@ -129,17 +129,28 @@ test('categories: labels first, then words; adult never by words', function () {
 
 test('the default lineup: legal sources, a category each, nothing adult', function () {
     $cats = [];
-    foreach ([...Lineup::DEFAULTS, ...Lineup::MORE] as $key => [$kind, $name, $config, $category])
+    foreach ([...Lineup::DEFAULTS, ...Lineup::MORE] as $key => $entry)
     {
+        [$kind, $name, $config, $category] = $entry;
+        $o = $entry[4] ?? [];
         ok(in_array($kind, ['youtube', 'archive'], true), "$key is an official channel or the Archive");
         ok(Categories::Exists($category) && $category !== Categories::ADULT, "$key has a category");
         if ($kind === 'youtube')
             ok(preg_match('~^UC[\w-]{22}$~', $config['channel'] ?? '') === 1, "$key has a channel id");
-        if (isset(Lineup::DEFAULTS[$key]))
+        if (isset(Lineup::DEFAULTS[$key]) && empty($o['pool']))
             $cats[$category] = ($cats[$category] ?? 0) + 1;
+        if (!empty($o['pool']))
+            ok(isset(Lineup::DEFAULTS[$key]) && $category === 'movies', "$key: pooled movie channels, in the lineup");
     }
     same([], array_keys(array_intersect_key(Lineup::DEFAULTS, Lineup::MORE)), 'a channel is in one list only');
-    ok(max($cats) <= 3, 'one to three channels per category: ' . json_encode($cats));
+    ok(max($cats) <= 3, 'one to three channels of their own per category: ' . json_encode($cats));
+    foreach (Lineup::POOLS as $key => [$name, $rules])
+    {
+        foreach ($rules['categories'] ?? [] as $c)
+            ok(Categories::Exists($c) && $c !== Categories::ADULT, "pool $key: category $c");
+        foreach ($rules['builtins'] ?? [] as $b)
+            ok(isset(Lineup::DEFAULTS[$b]), "pool $key: $b is in the lineup");
+    }
     foreach (['news', 'sports', 'movies', 'classic-tv', 'comedy', 'kids', 'documentaries', 'science', 'food', 'music'] as $c)
         ok(isset($cats[$c]), "the lineup covers $c");
     $db = fresh();
@@ -539,13 +550,16 @@ test('youtube: lengths from the Videos tab go on the feed\'s videos, and its oth
     $web['https://www.youtube.com/results?search_query=bread'] = '<script>var ytInitialData = ' . json_encode(['x' => [['channelRenderer' => ['channelId' => CH_COOK,
         'title' => ['simpleText' => 'Cooks'], 'subscriberCountText' => ['simpleText' => '@cooks'], 'videoCountText' => ['simpleText' => '1M subscribers'],
         'descriptionSnippet' => ['runs' => [['text' => 'We '], ['text' => 'bake']]]]]]]) . ';</script>';
-    same([['channel' => CH_COOK, 'name' => 'Cooks', 'handle' => '@cooks', 'subscribers' => '1M subscribers', 'about' => 'We bake']], YouTube::SearchChannels('bread'), 'channel search');
+    same([['channel' => CH_COOK, 'name' => 'Cooks', 'handle' => '@cooks', 'subscribers' => '1M subscribers', 'about' => 'We bake', 'thumb' => '']], YouTube::SearchChannels('bread'), 'channel search');
 });
 
 /** A database with sources whose videos have lengths, and a TV at a fixed time (a quarter past ten). */
-function tvStocked(): array
+function tvStocked(bool $pools = false): array
 {
     $db = fresh();
+    // The lineup's theme channels only where a test is about them (they'd take numbers among these few sources).
+    if (!$pools)
+        $db->SetSetting('pools_offered', array_keys(Lineup::POOLS));
     $s = new Sources($db);
     $mk = function (string $name, string $category, array $items, bool $adult = false, string $kind = 'rss') use ($db, $s) {
         $id = $db->Exec('INSERT INTO sources (kind, name, config, category, adult, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1000,6 +1014,119 @@ test('tv: renumber every channel by category, kind or name; off ones last', func
     $t->Arrange('name');
     same(['Aaa mix', 'cook', 'grownup', 'news', 'films'], $order(), 'names');
     refused(fn() => $t->Arrange('colour'));
+});
+
+test('categories: films go into their genre; general sorting never guesses a genre without a film', function () {
+    $g = fn(string $t) => Categories::For('movies', [], $t);
+    same('action', $g('Retired Spy (Michael Caine) Returns For One Final Mission | Bullet To Beijing | Spy Action Movie'), 'genre before "Movie"');
+    same('comedy', $g('Santa Accidentally Steals Our Family Dog | Santa Stole Our Dog | Full Family Christmas Comedy Movie'), 'the last genre before "Movie"');
+    same('thriller', $g('Trapped On A Hot Air Balloon Out Of Control | SOS Survive Or Sacrifice | Full Survival Thriller Film'), 'film too');
+    same('horror', $g('BEAST NO MORE 🎬 Full Horror Movie 🎬 English HD'), 'horror');
+    same('romance', $g('Figure Skater Reunites With Her First Love | Mistletoe on Ice | Full 2026 Holiday Romance Movie'), 'romance');
+    same('comedy', $g('A Birder\'s Guide To Everything | FULL MOVIE | Comedy | Kodi Smit-McPhee'), 'after "MOVIE": the first genre');
+    same('thriller', $g('Woman on the Run (1950) [Film Noir] [Crime]'), 'noir');
+    same('westerns', $g('🍕 The Silver Star (1955) Full HD Movie | Marie Windsor 🍕FRONTIER WESTERN'), 'western');
+    same('scifi', $g('FARRAH BATTLES ROBOT! Saturn 3 | FULL MOVIE | Sci Fi Cult Classic'), 'two-word genre');
+    same('movies', $g('Morvern Callar | Full Movie'), 'no genre: Movies');
+    same('horror', Categories::For('movies', ['Horror'], 'Anything'), 'a genre label first');
+    same('news', Categories::For('news', [], 'Full Horror Movie'), 'a source\'s own category wins');
+    same('horror', Categories::For('', [], 'Zombie Rampage | Full Horror Movie'), 'sorting each: a film into its genre');
+    same('news', Categories::For('', [], 'Murder trial: breaking news from the court'), 'a news story is not a thriller');
+    same('anime', Categories::For('', [], 'Cardfight!! Vanguard - Ride 25 | English Dub HD Remaster anime'), 'anime');
+    same(['movies', 'action', 'drama', 'horror', 'thriller', 'scifi', 'romance', 'westerns'], Categories::Members('movies'), 'Movies holds the film genres');
+    same(['news'], Categories::Members('news'), 'others hold themselves');
+});
+
+test('categories: Movies lists every genre; rows show their own; sorted again once after an upgrade', function () {
+    $db = fresh();
+    $s = new Sources($db);
+    $id = $db->Exec("INSERT INTO sources (kind, name, config, category, created_at) VALUES ('rss', 'Flix', '{}', 'movies', ?)", [time()]);
+    $s->Store($s->Get($id), array_map(fn($t, $i) => ['ext_id' => "f$i", 'type' => 'video', 'title' => $t, 'description' => '', 'thumb' => '', 'tags' => '',
+        'play' => ['kind' => 'file', 'url' => "https://x.example/$i.mp4"], 'duration' => 5000, 'published' => 1_700_000_000 - $i, 'labels' => [], 'adult' => false],
+        ['Night | Full Horror Movie', 'Day | Full Western Movie', 'Plain | Full Movie'], [0, 1, 2]));
+    same(['horror', 'movies', 'westerns'], array_column($db->All('SELECT category FROM items ORDER BY category'), 'category'), 'by genre');
+    $c = new Catalog($db, new Taste($db));
+    same(3, count($c->Category('movies')['items']), 'the Movies page has every genre');
+    same(1, count($c->Category('horror')['items']), 'a genre page its own');
+    $cats = array_column($c->Categories(), null, 'slug');
+    same([3, 1], [$cats['movies']['count'], $cats['movies']['own']], 'the tile counts all, the row its own');
+    // An older copy sorted everything into Movies: the first start after the upgrade sorts it again.
+    $db->Exec("UPDATE items SET category = 'movies'");
+    $db->SetSetting('categories_version', 1);
+    $db->Exec('UPDATE sources SET refreshed_at = 123');
+    $s->SortAgain();
+    same(['horror', 'movies', 'westerns'], array_column($db->All('SELECT category FROM items ORDER BY category'), 'category'), 'sorted again');
+    same(123, $s->Get($id)['refreshedAt'], 'no read needed');
+    $db->Exec("UPDATE items SET category = 'movies'");
+    $s->SortAgain();
+    same('movies', $db->Value('SELECT category FROM items LIMIT 1'), 'only once');
+});
+
+test('tv: the lineup\'s theme channels; pooled movie channels have no number of their own', function () {
+    $db = fresh();
+    $s = new Sources($db);
+    $s->InstallLineup();
+    $t = new Tv($db, new Catalog($db, new Taste($db)));
+    $t->Sync();
+    $pools = array_column($db->All("SELECT builtin, name, rules, enabled FROM channels WHERE kind = 'mix'"), null, 'builtin');
+    same(array_keys(Lineup::POOLS), array_values(array_intersect(array_keys(Lineup::POOLS), array_keys($pools))), 'every theme channel');
+    same(['sources' => [], 'categories' => ['horror'], 'words' => [], 'order' => 'shuffle'], json_decode($pools['horror']['rules'], true), 'Horror = the horror category');
+    $classic = json_decode($pools['classic-movies']['rules'], true)['sources'];
+    same(3, count($classic), 'Classic Movies = three lineup sources');
+    $own = fn(string $key) => $db->Value("SELECT c.enabled FROM channels c JOIN sources s ON s.id = c.source_id WHERE s.builtin = ? AND c.kind = 'source'", [$key]);
+    same([0, 1], [(int)$own('yt-popcornflix'), (int)$own('yt-filmrise')], 'a pooled one starts off, the others on');
+    $t->Remove((int)$db->Value("SELECT id FROM channels WHERE builtin = 'westerns'"));
+    $t->Sync();
+    same(null, $db->Value("SELECT id FROM channels WHERE builtin = 'westerns'"), 'a removed theme channel stays removed');
+    $s->RestoreLineup();
+    $t->Sync();
+    ok($db->Value("SELECT id FROM channels WHERE builtin = 'westerns'") !== null, 'restoring the lineup brings it back');
+    same(1, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE builtin = 'horror'"), 'once each');
+});
+
+test('tv: a source on its own channel, in a pool, in a new pool or neither', function () {
+    [$db, $ids, $tv] = tvStocked();
+    $t = $tv();
+    $t->Sync();
+    $cook = $ids['cook'];
+    same('own', $t->Placement($cook), 'its own channel to start');
+    $msg = $t->Place($cook, 'new:Kitchen');
+    ok(str_contains($msg, 'Kitchen'), $msg);
+    $kitchen = (int)$db->Value("SELECT id FROM channels WHERE name = 'Kitchen'");
+    same('pool:' . $kitchen, $t->Placement($cook), 'in the new pool');
+    same(0, (int)$db->Value("SELECT enabled FROM channels WHERE source_id = ? AND kind = 'source'", [$cook]), 'its own channel off');
+    $t->Place($ids['films'], 'pool:' . $kitchen);
+    same([$cook, $ids['films']], $t->Get($kitchen)['rules']['sources'], 'two in the pool');
+    $other = $t->Create(['name' => 'Other', 'categories' => ['news']]);
+    $t->Place($cook, 'pool:' . $other['id']);
+    same([$ids['films']], $t->Get($kitchen)['rules']['sources'], 'one pool at a time');
+    same('pool:' . $other['id'], $t->Placement($cook), 'moved');
+    $t->Place($ids['films'], 'own');
+    same(null, $t->Get($kitchen), 'a pool left with nothing goes');
+    same('own', $t->Placement($ids['films']), 'own channel on again');
+    $t->Place($cook, 'off');
+    same('off', $t->Placement($cook), 'neither');
+    same([[], ['news']], [$t->Get($other['id'])['rules']['sources'], $t->Get($other['id'])['rules']['categories']], 'the pool keeps its categories');
+    refused(fn() => $t->Place($cook, 'pool:99999'), 'no such pool');
+    refused(fn() => $t->Place($cook, 'new: '), 'name');
+    refused(fn() => $t->Place($cook, 'sideways'));
+});
+
+test('views: the YouTube page lists your channels with how each is on the TV, and finds channels', function () use (&$web) {
+    [$db, $ids, $tv] = tvStocked();
+    $db->Exec("UPDATE sources SET config = ? WHERE id = ?", [json_encode(['channel' => CH_COOK]), $ids['cook']]);
+    $db->Exec("UPDATE sources SET kind = 'youtube' WHERE id = ?", [$ids['cook']]);
+    $web = ['https://www.youtube.com/results?search_query=bread&sp=EgIQAg%3D%3D' => '<script>var ytInitialData = ' . json_encode(['x' => [
+        ['channelRenderer' => ['channelId' => CH_COOK, 'title' => ['simpleText' => 'Cooks'], 'subscriberCountText' => ['simpleText' => '@cooks'],
+            'thumbnail' => ['thumbnails' => [['url' => '//yt3.ggpht.com/a=s88']]]]],
+        ['channelRenderer' => ['channelId' => 'UCcccccccccccccccccccccc', 'title' => ['simpleText' => 'Bakers'], 'thumbnail' => ['thumbnails' => [['url' => 'https://evil.example/x.png']]]]],
+    ]]) . ';</script>'];
+    $html = (new Views(__DIR__ . '/../build', fn() => new Catalog($db, new Taste($db)), $tv, new Sources($db), new Settings($db, new Taste($db))))->Draw('youtube', ['q' => 'bread']);
+    ok(str_contains($html, 'Channels for “bread”'), 'results');
+    ok(str_contains($html, '✓ Subscribed'), 'one is here already');
+    ok(str_contains($html, 'data-subscribe'), 'one to subscribe to');
+    ok(str_contains($html, 'https://yt3.ggpht.com/a=s88') && !str_contains($html, 'evil.example'), 'pictures only from YouTube');
+    ok(str_contains($html, 'In a new pool…') && str_contains($html, '<option value="own" selected'), 'how it is on the TV');
 });
 
 test('iptv-org: off by default; its category and country playlists, once each', function () use (&$web) {

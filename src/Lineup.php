@@ -12,7 +12,12 @@ namespace XeTube;
  */
 final class Lineup
 {
-    /** key => [kind, name, config, category]: 1 to 3 per category, like a basic-cable package. */
+    /**
+     * key => [kind, name, config, category, options]: 1 to 3 channels of their own per category, like a basic-cable
+     * package. options `pool` => true: no channel of its own (it starts off); its videos are on the TV through the theme
+     * channels (`POOLS`), so a dozen movie channels make a Horror channel, a Westerns channel… instead of a dozen numbers.
+     * A source in Movies has each film sorted into its genre (`Categories::Genre`).
+     */
     public const DEFAULTS = [
         // News (live = their round-the-clock stream in Live TV)
         'yt-dw-news' => ['youtube', 'DW News', ['channel' => 'UCknLrEdhRCp1aegoMqRaCZg', 'live' => true], 'news'],
@@ -31,6 +36,15 @@ final class Lineup
         'ia-cartoons' => ['archive', 'Animation & Cartoons', ['collection' => 'animationandcartoons', 'sort' => 'popular'], 'animation'],
         'ia-prelinger' => ['archive', 'Prelinger Archives', ['collection' => 'prelinger', 'sort' => 'popular'], 'history'],
         'yt-filmrise' => ['youtube', 'FilmRise Movies', ['channel' => 'UC8IHAQMuiJdY6ALuhG7iU8Q'], 'movies'],
+        // Full movies from their distributors and libraries (licensed or public domain), pooled into the theme channels
+        'yt-movie-central' => ['youtube', 'Movie Central', ['channel' => 'UCGBzBkV-MinlBvHBzZawfLQ'], 'movies', ['pool' => true]],
+        'yt-disaster-zone' => ['youtube', 'Disaster Zone Movies', ['channel' => 'UC_MyK1SmeN2Sji4uBEckYaA'], 'movies', ['pool' => true]],
+        'yt-watch-movies-now' => ['youtube', 'Watch Movies Now!', ['channel' => 'UC4ZqZ6V67OWNUxBHLLv7yAA'], 'movies', ['pool' => true]],
+        'yt-free-movies' => ['youtube', 'FREE MOVIES', ['channel' => 'UCX1nchEcBshItKBeJvH-YMw'], 'movies', ['pool' => true]],
+        'yt-popcornflix' => ['youtube', 'Popcornflix', ['channel' => 'UCVFYikepF-avelvuIaQ_lHA'], 'movies', ['pool' => true]],
+        'yt-pizzaflix' => ['youtube', 'PizzaFlix', ['channel' => 'UCE34fwgW7kWr7tc7YiOWtRw'], 'movies', ['pool' => true]],
+        'yt-timeless-classics' => ['youtube', 'Timeless Classic Movies', ['channel' => 'UCOg0aMAXmF3o5m243PxhE5g'], 'movies', ['pool' => true]],
+        'yt-shout-studios' => ['youtube', 'Shout! Studios', ['channel' => 'UCpHaAKu74UHvcYCi2g_PvBQ'], 'movies', ['pool' => true]],
         // Comedy and late night
         'yt-snl' => ['youtube', 'Saturday Night Live', ['channel' => 'UCqFzWxSCi39LnW1JKFR3efg'], 'comedy'],
         'yt-tonight-show' => ['youtube', 'The Tonight Show', ['channel' => 'UC8-Th83bH_thdKZDJCrn88g'], 'comedy'],
@@ -39,9 +53,13 @@ final class Lineup
         'yt-sesame-street' => ['youtube', 'Sesame Street', ['channel' => 'UCoookXUzPciGrEZEXmh4Jjg'], 'kids'],
         'yt-bluey' => ['youtube', 'Bluey', ['channel' => 'UCVzLLZkDuFGAE2BGdBuBNBg'], 'kids'],
         'yt-cartoon-network' => ['youtube', 'Cartoon Network', ['channel' => 'UCMsgXPD3wzzt8RxHJmXH7hQ'], 'animation'],
+        // Anime: studios' own channels with full episodes
+        'yt-tms-anime' => ['youtube', 'Anime! on TMS', ['channel' => 'UCzGf0DdUJVrsbcWL3e_tK1Q'], 'anime'],
+        'yt-its-anime' => ['youtube', 'It\'s Anime', ['channel' => 'UCsj_CYajUSQ2ca8bYCMan9g'], 'anime'],
         // Documentaries
         'yt-dw-documentary' => ['youtube', 'DW Documentary', ['channel' => 'UCW39zufHfsuGgpLviKh297Q'], 'documentaries'],
         'yt-free-documentary' => ['youtube', 'Free Documentary', ['channel' => 'UCijcd0GR0fkxCAZwkiuWqtQ'], 'documentaries'],
+        'yt-standart' => ['youtube', 'Standart', ['channel' => 'UCZUkQij64MCMH-3b1ycUGjg'], 'documentaries'],
         // Science & nature
         'yt-nasa' => ['youtube', 'NASA', ['channel' => 'UCLA_DiR1FfKNvjuUpBHmylQ', 'live' => true], 'science'],
         'yt-bbc-earth' => ['youtube', 'BBC Earth', ['channel' => 'UCwmZiChSryoWQCZMIQezgTg'], 'science'],
@@ -90,6 +108,13 @@ final class Lineup
         'ia-silent-films' => ['archive', 'Silent Films', ['collection' => 'silent_films', 'sort' => 'popular'], 'movies'],
         'yt-movieclips' => ['youtube', 'Movieclips', ['channel' => 'UC3gNmTGu-TTbFPpfSs5kNkg'], 'movies'],
         'yt-rt-trailers' => ['youtube', 'Rotten Tomatoes Trailers', ['channel' => 'UCi8e0iOVk1fEOogdfu4YgfA'], 'movies'],
+        // Anime (Muse Asia and Ani-One play their full episodes in South and Southeast Asia only)
+        'yt-gundam' => ['youtube', 'GUNDAM CHANNEL INTL', ['channel' => 'UCejtUitnpnf8Be-v5NuDSLw'], 'anime'],
+        'yt-toei-tokusatsu' => ['youtube', 'Toei Tokusatsu World (Kamen Rider)', ['channel' => 'UC7pddu3yyzkzFEiXfQLex3w'], 'anime'],
+        'yt-crunchyroll' => ['youtube', 'Crunchyroll', ['channel' => 'UC6pGDc4bFGD1_36IKv3FnYg'], 'anime'],
+        'yt-toho-animation' => ['youtube', 'TOHO animation', ['channel' => 'UC14Yc2Qv92DMuyNRlHvpo2Q'], 'anime'],
+        'yt-muse-asia' => ['youtube', 'Muse Asia', ['channel' => 'UCGbshtvS9t-8CW11W7TooQg'], 'anime'],
+        'yt-ani-one' => ['youtube', 'Ani-One Asia', ['channel' => 'UC0wNSTMWIL3qaorLx0jie6A'], 'anime'],
         // Comedy and late night
         'yt-comedy-central' => ['youtube', 'Comedy Central', ['channel' => 'UCUsN5ZwHx2kILm84-jPDeXw'], 'comedy'],
         'yt-kimmel' => ['youtube', 'Jimmy Kimmel Live', ['channel' => 'UCa6vGFO9ty8v5KZJXQxdhaw'], 'comedy'],
@@ -132,6 +157,23 @@ final class Lineup
         'yt-ltt' => ['youtube', 'Linus Tech Tips', ['channel' => 'UCXuqSBlHAE6Xw-yeJA0Tunw'], 'tech'],
         'yt-verge' => ['youtube', 'The Verge', ['channel' => 'UCddiUEpeqJcYeBxX1IVBKvQ'], 'tech'],
         'yt-gamespot' => ['youtube', 'GameSpot', ['channel' => 'UCbu2SsF-Or3Rsn3NxqODImw'], 'tech'],
+    ];
+
+    /**
+     * Theme channels the TV starts with: key => [name, rules]. Mix rules (`Tv::CleanRules`: categories, words, order)
+     * plus `builtins` = lineup keys (their sources). A pooled source (`pool`) is on the TV only through these.
+     */
+    public const POOLS = [
+        'action' => ['Action & Adventure', ['categories' => ['action']]],
+        'horror' => ['Horror', ['categories' => ['horror']]],
+        'thriller' => ['Crime & Thriller', ['categories' => ['thriller']]],
+        'drama' => ['Drama', ['categories' => ['drama']]],
+        'scifi' => ['Sci-Fi & Fantasy', ['categories' => ['scifi']]],
+        'romance' => ['Romance', ['categories' => ['romance']]],
+        'westerns' => ['Westerns', ['categories' => ['westerns']]],
+        'comedy-movies' => ['Comedy Movies', ['categories' => ['comedy'], 'words' => ['movie', 'film']]],
+        'family-movies' => ['Family Movies', ['categories' => ['kids'], 'words' => ['movie', 'film']]],
+        'classic-movies' => ['Classic Movies', ['builtins' => ['ia-feature-films', 'yt-timeless-classics', 'yt-pizzaflix']]],
     ];
 
     /**

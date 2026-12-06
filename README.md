@@ -17,27 +17,45 @@ app: one file that brings its own PHP.
 
 ## Out of the box
 
-xe-tube starts with a lineup shaped like basic cable: 34 free, official channels, one to three per category.
+xe-tube starts with a lineup shaped like basic cable: free, official channels, one to three of their own per category,
+plus a shelf of full-movie channels that feed **theme channels** (Action & Adventure, Horror, Crime & Thriller, Drama,
+Sci-Fi & Fantasy, Romance, Westerns, Comedy Movies, Family Movies, Classic Movies) instead of taking a number each.
 
 | Category | Channels |
 |---|---|
 | News (live around the clock) | DW News, Al Jazeera English, ABC News |
 | Business | Bloomberg (live), CNBC |
 | Sports | ESPN, Olympics |
-| Movies | Internet Archive feature films and film noir, FilmRise (full movies) |
+| Movies | Internet Archive feature films and film noir, FilmRise (full movies); in the theme channels: Movie Central, Disaster Zone Movies, Watch Movies Now!, FREE MOVIES, Popcornflix, PizzaFlix, Timeless Classic Movies, Shout! Studios |
+| Anime | Anime! on TMS, It's Anime (full episodes from the studios) |
 | Classic TV, Animation | Internet Archive classic TV and cartoons, Cartoon Network |
 | Comedy | SNL, The Tonight Show |
 | Kids & Family | PBS KIDS, Sesame Street, Bluey |
-| Documentaries, History | DW Documentary, Free Documentary, Timeline, Prelinger Archives |
+| Documentaries, History | DW Documentary, Free Documentary, Standart, Timeline, Prelinger Archives |
 | Science & Nature | NASA (live), BBC Earth, Kurzgesagt |
 | Food, Home, Travel | Food Network, America's Test Kitchen, This Old House, HGTV, Expedia |
 | Music, Tech & Gaming | NPR Music, Lofi Girl (live), Marques Brownlee, IGN |
 
-Every one is the network's or creator's own channel, or public-domain film from the Internet Archive. **Sources → More
+Every one is the network's, distributor's or creator's own channel, or public-domain film from the Internet Archive.
+A source in Movies has each film sorted into its genre (from its title: "… | Full Horror Movie"), and Browse → Movies
+lists them all. **Sources → More
 official channels** has about fifty more (CNN, Sky News, NFL, Nat Geo, Tasty, KEXP…), one click each. Remove any in
 Sources; **Restore the default lineup** puts the defaults back, and **Start over…** removes every source, channel and
 mix (and what you watched of them) and starts again from the defaults alone; settings stay. A new version of xe-tube adds the sources its lineup
 gained and retires the ones it dropped (never one you added), and never brings back one you removed.
+
+## YouTube
+
+**▶ YouTube** (the top bar, or Sources → Find YouTube channels) searches YouTube for channels. **Subscribe** adds one,
+in a category or sorted video by video, and says how it goes on the TV: **its own channel**, **in a pool** (one channel
+made from several: a theme, a genre, your favourite creators), **in a new pool…**, or **no channel of its own** (its
+videos are still in Browse, search and the home page). Your YouTube channels are listed below, each with that choice
+to change. A channel is in one pool at a time; a pool left with nothing goes.
+
+## Getting around
+
+**← Back** (top left, and on anything that won't play) returns to where you were, as do **Esc**, **Backspace** (on the
+TV it's the last channel), a remote's or mouse's back button, and Alt+←.
 
 ## Classic TV
 

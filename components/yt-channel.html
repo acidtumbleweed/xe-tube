@@ -1,0 +1,18 @@
+<li class="yt-channel" data-channel="{c[channel]}" data-name="{c[name]}" data-source="{c[sourceId]}">
+    <if cond="{c[thumb]}"><img class="yt-avatar" src="{c[thumb]}" alt="" loading="lazy" referrerpolicy="no-referrer"><else /><span class="yt-avatar none">▶</span></if>
+    <div class="yt-about">
+        <div class="yt-name">{c[name]}</div>
+        <div class="small muted">{c[handle]}<if cond="{c[subscribers]}"> · {c[subscribers]}</if></div>
+        <if cond="{c[about]}"><div class="small muted yt-text">{c[about]}</div></if>
+    </div>
+    <div class="yt-acts">
+        <if cond="{c[subscribed]}">
+            <span class="chip on">✓ Subscribed</span>
+            <select data-place aria-label="On the TV"><foreach collection="{c[place]}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select>
+        <else />
+            <select data-category aria-label="Category"><foreach collection="{c[catOptions]}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select>
+            <select data-place-new aria-label="On the TV"><foreach collection="{c[place]}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select>
+            <button type="button" class="btn accent small" data-subscribe>Subscribe</button>
+        </if>
+    </div>
+</li>

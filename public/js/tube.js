@@ -3,7 +3,7 @@
 // page: the players, the TV's clock and remote, and the assistant drawer. Small pieces it builds itself come from the
 // <template data-tpl> elements in pages/index.html (filled with text only). Data goes through /api (public/index.php).
 // Routes are in the hash: #/, #/live, #/browse, #/tv (the guide), #/tv/<number>, #/channels, #/c/<slug>, #/watch/<id>,
-// #/show/<id>, #/shows, #/s/<source id>, #/search/<q>, #/sources, #/settings. It works like a cable box: the arrow keys move a highlight
+// #/show/<id>, #/shows, #/s/<source id>, #/search/<q>, #/sources, #/youtube[/<q>], #/settings. It works like a cable box: the arrow keys move a highlight
 // over whatever can be picked (`spatial`), Enter picks it. Sources that are due are read again from here (refreshDue).
 
 const qs = (sel, root = document) => root.querySelector(sel);
@@ -658,7 +658,7 @@ function drawTvProgress(d, ctl) {
 }
 
 // The remote: ↑/↓ (or PageUp/PageDown) change channel; ←/→ (or + and −) change the volume, M mutes; digits (the number pad's too, Num Lock or not) + Enter (or a pause) tune; Backspace =
-// the last channel; G = the guide, I = what's on, F = TV mode, R = the retro look, Esc leaves TV mode.
+// the last channel; G = the guide, I = what's on, F = TV mode, R = the retro look, Esc leaves TV mode (then goes back, `goBack`).
 const NUMPAD = { Numpad0: '0', Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Numpad5: '5', Numpad6: '6', Numpad7: '7', Numpad8: '8', Numpad9: '9' };
 document.addEventListener('keydown', (e) => {
   if (state.view !== 'tv' || !qs('[data-player]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !qs('[data-modal]').hidden) return;
@@ -681,7 +681,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'm' || k === 'M') toggleMute();
   else if (k === 'f' || k === 'F') tvMode(!document.documentElement.classList.contains('tv-mode'));
   else if (k === 'r' || k === 'R') setRetro(!retro());
-  else if (k === 'Escape' && document.documentElement.classList.contains('tv-mode')) tvMode(false);
+  else if (k === 'Escape' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
   else if (k === 'g' || k === 'G') location.hash = '#/tv';
   else if (k === 'i' || k === 'I') osdInfo();
 });
@@ -1063,6 +1063,65 @@ async function sourcesView() {
 
 // endregion
 
+// region YouTube
+
+// The YouTube page (#/youtube[/<words>]): search for channels, subscribe, and say how each goes on the TV.
+async function youtubeView(q) {
+  const el = await draw('/view/youtube' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  if (!el) return;
+  const form = qs('[data-yt-search]', el);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const words = form.q.value.trim();
+    location.hash = '#/youtube' + (words ? '/' + encodeURIComponent(words) : '');
+  };
+  if (!q) form.q.focus();
+  // "In a new pool…" asks for its name; null = they changed their mind.
+  const how = (select) => {
+    if (select.value !== 'new') return select.value;
+    const name = prompt('Name the new pool (a channel made of several):', '');
+    return name && name.trim() ? 'new:' + name.trim() : null;
+  };
+  const place = async (select, source) => {
+    const tv = how(select);
+    if (tv === null) { youtubeView(q); return; }
+    try {
+      const r = await post('/api/youtube/place', { source: Number(source), tv });
+      toast(r.placed);
+    } catch (err) { toast(err.message, true); }
+    // Pools may have come or gone: draw it again, keeping the filter.
+    const words = qs('[data-yt-filter]', el).value;
+    await youtubeView(q);
+    const f = qs('[data-yt-filter]', main);
+    if (f && words) { f.value = words; f.oninput(); }
+  };
+  el.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-place]');
+    if (!sel) return;
+    const row = sel.closest('[data-source]');
+    place(sel, row.dataset.source);
+  });
+  qsa('[data-subscribe]', el).forEach((b) => b.onclick = async () => {
+    const card = b.closest('.yt-channel');
+    const tv = how(qs('[data-place-new]', card));
+    if (tv === null) return;
+    b.disabled = true;
+    b.textContent = 'Reading it…';
+    try {
+      const r = await post('/api/youtube/subscribe', { channel: card.dataset.channel, name: card.dataset.name, category: qs('[data-category]', card).value, tv });
+      toast(r.source.error ? `Added ${r.source.name}, but: ${r.source.error}` : `Subscribed to ${r.source.name}: ${plural(r.source.items, 'video', 'videos')}. ${r.placed}`, !!r.source.error);
+      await youtubeView(q);
+    } catch (err) { toast(err.message, true); b.disabled = false; b.textContent = 'Subscribe'; }
+  });
+  const filter = qs('[data-yt-filter]', el);
+  filter.oninput = () => {
+    const w = filter.value.trim().toLowerCase();
+    qsa('[data-yt-mine] tr', el).forEach((tr) => { tr.hidden = w !== '' && !tr.dataset.text.includes(w); });
+  };
+}
+
+// endregion
+
 // region settings
 
 async function settingsView() {
@@ -1369,10 +1428,32 @@ document.addEventListener('keydown', (e) => {
 
 // region routing
 
+// Going back: the pages visited in this app (`trail`), so ← Back (the top bar's, a failed player's, Esc, Backspace, a
+// remote's or mouse's back button) returns to where you were, and to Home when there's nowhere before.
+const trail = [];
+function goBack() {
+  if (trail.length > 1) history.back();
+  else if ((location.hash || '#/') !== '#/') location.hash = '#/';
+}
+function noteTrail(hash) {
+  if (trail.length > 1 && trail[trail.length - 2] === hash) trail.pop();
+  else if (trail[trail.length - 1] !== hash) trail.push(hash);
+  if (trail.length > 100) trail.splice(0, trail.length - 100);
+  const b = qs('[data-top] [data-back]');
+  if (b) b.hidden = hash === '#/' && trail.length <= 1;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-back]')) { e.preventDefault(); goBack(); }
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 3) { e.preventDefault(); goBack(); }
+});
+
 async function route() {
   const hash = location.hash || '#/';
   if (hash === state.lastHash && state.view !== '') return;
   state.lastHash = hash;
+  noteTrail(hash);
   state.seq++;
   stopPlayer();
   stopPlayer = () => {};
@@ -1396,6 +1477,7 @@ async function route() {
     else if (page === 's') await draw('/view/source/' + Number(arg));
     else if (page === 'search') await searchView(decodeURIComponent(arg));
     else if (page === 'sources') await sourcesView();
+    else if (page === 'youtube') await youtubeView(decodeURIComponent(arg));
     else if (page === 'settings') await settingsView();
     else main.replaceChildren(tpl('no-page'));
   } catch (err) {
@@ -1406,7 +1488,15 @@ async function route() {
 
 window.addEventListener('hashchange', () => { state.lastHash = ''; route(); });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !qs('[data-modal]').hidden) qs('[data-no], [data-skip]', qs('[data-dialog]'))?.click();
+  if (e.key === 'Escape' && !qs('[data-modal]').hidden) { qs('[data-no], [data-skip]', qs('[data-dialog]'))?.click(); return; }
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+  if (e.key === 'Escape' && typing) { document.activeElement.blur(); return; }
+  if (e.key === 'BrowserBack' || e.key === 'GoBack' || (!typing && qs('[data-modal]').hidden && (e.key === 'Escape' || e.key === 'Backspace'))) {
+    e.preventDefault();
+    goBack();
+    return;
+  }
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); qs('[data-search] input').focus(); }
 });
 window.addEventListener('pagehide', () => stopPlayer());

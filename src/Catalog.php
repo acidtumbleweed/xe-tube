@@ -47,7 +47,7 @@ final class Catalog
             $counts[$r['category']] = (int)$r['n'];
         $out = [];
         foreach (Categories::List($this->adult) as $c)
-            $out[] = $c + ['count' => $counts[$c['slug']] ?? 0, 'hidden' => in_array($c['slug'], $this->hiddenCategories, true)];
+            $out[] = $c + ['count' => array_sum(array_map(fn($m) => $counts[$m] ?? 0, Categories::Members($c['slug']))), 'own' => $counts[$c['slug']] ?? 0, 'hidden' => in_array($c['slug'], $this->hiddenCategories, true)];
         return $out;
     }
 
@@ -66,7 +66,8 @@ final class Catalog
         $forYou = $this->ForYou($affinity, self::ROW);
         if ($forYou)
             $rows[] = ['key' => 'foryou', 'title' => $this->taste->Known() ? 'For you' : 'Something to start with', 'items' => $forYou];
-        $slugs = array_column(array_filter($this->Categories(), fn($c) => $c['count'] > 0 && !$c['hidden']), 'slug');
+        // Rows show a category's own items (the Movies row isn't every genre's again).
+        $slugs = array_column(array_filter($this->Categories(), fn($c) => $c['own'] > 0 && !$c['hidden']), 'slug');
         foreach ($this->taste->CategoryOrder($slugs, $affinity) as $slug)
         {
             $items = $this->Mixed($slug, $affinity, self::ROW, 0, true);
@@ -82,16 +83,18 @@ final class Catalog
         if (!Categories::Exists($slug) || ($slug === Categories::ADULT && !$this->adult))
             throw new SourceError('There\'s no such category.');
         $affinity = $this->taste->Affinity();
+        $members = Categories::Members($slug);
+        $in = 'i.category IN (' . implode(',', array_fill(0, count($members), '?')) . ')';
         $sources = [];
-        foreach ($this->db->All('SELECT s.id, s.name, COUNT(*) AS n ' . self::FROM . ' WHERE ' . $this->Where() . ' AND i.category = ? GROUP BY s.id ORDER BY s.name COLLATE NOCASE', [$slug]) as $s)
+        foreach ($this->db->All('SELECT s.id, s.name, COUNT(*) AS n ' . self::FROM . ' WHERE ' . $this->Where() . " AND $in GROUP BY s.id ORDER BY s.name COLLATE NOCASE", $members) as $s)
             $sources[] = ['id' => (int)$s['id'], 'name' => $s['name'], 'count' => (int)$s['n']];
-        $videos = $this->Mixed($slug, $affinity, self::PAGE + 1, $page * self::PAGE, false);
+        $videos = $this->Mixed($members, $affinity, self::PAGE + 1, $page * self::PAGE, false);
         return [
             'slug' => $slug,
             'title' => Categories::Label($slug),
             'icon' => Categories::ALL[$slug][1],
             'live' => $page === 0 ? $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where()
-                . " AND i.type = 'live' AND i.category = ? ORDER BY s.name COLLATE NOCASE, i.ord LIMIT 200", [$slug])) : [],
+                . " AND i.type = 'live' AND $in ORDER BY s.name COLLATE NOCASE, i.ord LIMIT 200", $members)) : [],
             'items' => array_slice($videos, 0, self::PAGE),
             'more' => count($videos) > self::PAGE,
             'page' => $page,
@@ -231,11 +234,12 @@ final class Catalog
      * A category's videos with its sources taking turns (so one busy channel doesn't fill the row), each in its own
      * order, sources you like more going first. $unwatched leaves out what you've seen (rows on the home page).
      */
-    private function Mixed(string $slug, array $affinity, int $limit, int $offset, bool $unwatched): array
+    private function Mixed(string|array $slugs, array $affinity, int $limit, int $offset, bool $unwatched): array
     {
+        $slugs = (array)$slugs;
         $rows = $this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where(true, $unwatched)
-            . " AND i.type = 'video' AND i.category = ?" . ($unwatched ? ' AND m.watched_at IS NULL' : '')
-            . ' ORDER BY i.source_id, i.ord, i.published DESC LIMIT 5000', [$slug]);
+            . " AND i.type = 'video' AND i.category IN (" . implode(',', array_fill(0, count($slugs), '?')) . ')' . ($unwatched ? ' AND m.watched_at IS NULL' : '')
+            . ' ORDER BY i.source_id, i.ord, i.published DESC LIMIT 5000', $slugs);
         $by = [];
         foreach ($rows as $r)
             $by[(int)$r['source_id']][] = $r;

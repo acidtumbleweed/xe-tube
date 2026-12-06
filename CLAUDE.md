@@ -55,8 +55,23 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   change keeps it); a `.tv-glass` over the player keeps the keys from YouTube's iframe. Volume = YouTube postMessage /
   `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;
   static = the `[data-static]` canvas on every tune, drawn at half the screen size (never stretched from a tiny one). Respect reduced motion.
-- **Default lineup ≤ 3 channels per category** (`Lineup::DEFAULTS`); the other checked official channels sit in
-  `Lineup::MORE`, offered in Sources → More official channels and added with builtin `more:<key>` (never retired).
+- **Default lineup ≤ 3 channels of their own per category** (`Lineup::DEFAULTS`); more sources in a category (the
+  full-movie channels) carry option `pool` => true: their own channel starts off and they reach the TV through the
+  theme channels `Lineup::POOLS` (mixes with a `builtin` key on `channels`, rules by category/words or `builtins` =
+  lineup keys; added once by `Tv::Sync`, setting `pools_offered`; Restore/Start over bring them back). The other checked
+  official channels sit in `Lineup::MORE`, offered in Sources → More official channels and added with builtin
+  `more:<key>` (never retired). Distributors' own full-movie channels count as official; check what a channel posts.
+- **Categories** (`Categories::ALL`): film genres (action, drama, horror, thriller, scifi, romance, westerns) have
+  `PARENT` movies: a source in Movies has each film sorted by `Genre()` (labels, then the genre word before the last
+  "movie/film" in the title), `Members('movies')` = the Movies page/tile and mixes by category; home rows show a
+  category's own items. General sorting (`Classify`) never picks a film genre unless the item reads as a film. Changing
+  words or rules = bump `Categories::VERSION` (every source sorted again once at start, `Sources::SortAgain`).
+- **YouTube page** (#/youtube, `Views::YouTubePage`, `YouTube::SearchChannels` (pictures only from yt3.ggpht/
+  googleusercontent)): subscribe = POST /api/youtube/subscribe (`Sources::Add` + `Tv::Place`), placing = POST
+  /api/youtube/place. `Tv::Place(source, own|pool:<id>|new:<name>|off)`: one pool at a time, own channel off while
+  pooled, an emptied pool deleted; `Placement()` reads it back.
+- **Back** (tube.js `goBack`/`trail`): the top bar's ←, `[data-back]` anywhere (player messages, failed pages), Esc,
+  Backspace (the TV keeps it for the last channel: its handler calls preventDefault first), BrowserBack, mouse button 4.
 - **iptv-org** (community streams of unknown rights) is never in the lineup: only behind setting `iptv_org` (default
   off; Settings → Community live TV), its playlists (`Lineup::IPTV_ORG` categories → ours, or a country code) added by
   `Sources::AddIptvOrg` as ordinary m3u sources, with the rights caveat shown wherever it's offered.

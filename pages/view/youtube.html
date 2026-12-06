@@ -1,0 +1,26 @@
+<div class="page narrow yt-page">
+    <page-head><h1>YouTube</h1><span class="muted">{count}</span><span class="grow"></span><a class="btn" href="#/sources">All sources</a></page-head>
+    <p class="muted small">Find channels and subscribe. On the TV, a channel can have a number of its own, or join a <b>pool</b>: one
+        channel made from several (a theme: westerns, cooking shows, your favourite creators). Either way its videos are in
+        Browse, search and the home page.</p>
+    <form class="toolbar yt-search" data-yt-search>
+        <input type="search" name="q" value="{q}" placeholder="Search YouTube for channels" aria-label="Search YouTube for channels" autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn accent">Search</button>
+    </form>
+    <if cond="{error}"><p class="small bad-text">{error}</p></if>
+    <if cond="{searched}">
+        <h2 class="yt-head">Channels for “{q}”</h2>
+        <if cond="{none}"><empty-state><p class="muted">YouTube found no channels for that.</p></empty-state></if>
+        <ul class="yt-list"><foreach collection="{results}" as="c"><yt-channel c="{c}" /></foreach></ul>
+    </if>
+    <h2 class="yt-head">Your YouTube channels</h2>
+    <div class="toolbar"><input type="search" placeholder="Filter" data-yt-filter aria-label="Filter your channels"></div>
+    <div class="table-wrap"><table class="list">
+        <thead><tr><th>Channel</th><th>Category</th><th>On the TV</th></tr></thead>
+        <tbody data-yt-mine><foreach collection="{mine}" as="s">
+            <tr data-source="{s[id]}" data-text="{s[text]}"><td class="name"><a href="#/s/{s[id]}">{s[name]}</a><div class="kind">{s[count]}</div></td>
+                <td class="small muted">{s[category]}</td>
+                <td><select data-place aria-label="On the TV"><foreach collection="{s[place]}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></td></tr>
+        </foreach></tbody>
+    </table></div>
+</div>

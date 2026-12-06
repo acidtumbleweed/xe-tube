@@ -2,6 +2,8 @@
 
 namespace XeTube;
 
+use XeTube\Fetch\YouTube;
+
 use Acidtumbleweed\Phpxe\Assembly\AssemblyLoader;
 use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
 use Closure;
@@ -52,6 +54,7 @@ final class Views
             'live-pick' => $this->Render('view/live-pick', $this->LivePick()),
             'channel-form' => $this->Render('view/channel-form', $this->ChannelForm($arg === '' ? null : (int)$arg)),
             'sources' => $this->Render('view/sources', $this->SourcesPage()),
+            'youtube' => $this->Render('view/youtube', $this->YouTubePage(trim((string)($q['q'] ?? '')))),
             'source-row' => $this->Render('view/source-row', ['s' => $this->SourceRow($this->sources->Get((int)$arg) ?? throw new SourceError('There\'s no such source.'), $this->SourceCategories())]),
             'settings' => $this->Render('view/settings', $this->SettingsPage()),
             'onboarding' => $this->Render('view/onboarding', ['categories' => array_values(array_filter(($this->catalog)()->Categories(), fn($c) => $c['slug'] !== Categories::ADULT))]),
@@ -676,6 +679,62 @@ final class Views
             'more' => array_map(fn($c, $list) => ['icon' => Categories::Icon($c), 'label' => Categories::Label($c), 'items' => $list],
                 array_keys($m = $this->sources->MoreOffered()), $m),
             'iptv' => $this->settings->IptvOrg() ? $this->sources->IptvOrgOffered() : [],
+        ];
+    }
+
+    /**
+     * YouTube: search for channels, subscribe (a source) and say how each goes on the TV: its own channel, in a pool (a
+     * mix channel made of several), or no channel of its own. Lists every YouTube channel already here.
+     */
+    private function YouTubePage(string $q): array
+    {
+        $adult = $this->settings->Adult();
+        $tv = ($this->tv)();
+        $tv->Sync();
+        $pools = $tv->Pools();
+        $cats = $this->SourceCategories();
+        $mine = [];
+        foreach ($this->sources->All() as $s)
+            if ($s['kind'] === 'youtube' && !empty($s['config']['channel']) && ($adult || !$s['adult']))
+                $mine[$s['config']['channel']] = $s;
+        $place = function (string $now) use ($pools) {
+            $opts = [['value' => 'own', 'label' => 'Its own channel', 'selected' => $now === 'own']];
+            foreach ($pools as $p)
+                $opts[] = ['value' => 'pool:' . $p['id'], 'label' => 'In the pool: ' . $p['name'], 'selected' => $now === 'pool:' . $p['id']];
+            $opts[] = ['value' => 'new', 'label' => 'In a new pool…', 'selected' => false];
+            $opts[] = ['value' => 'off', 'label' => 'No channel of its own', 'selected' => $now === 'off'];
+            return $opts;
+        };
+        $results = [];
+        $error = '';
+        if ($q !== '')
+        {
+            try
+            {
+                foreach (YouTube::SearchChannels($q, 20) as $c)
+                {
+                    if (!$adult && Categories::LooksAdult($c['name'] . ' ' . $c['about']))
+                        continue;
+                    $s = $mine[$c['channel']] ?? null;
+                    $results[] = $c + ['sourceId' => $s['id'] ?? 0, 'subscribed' => $s !== null,
+                        'place' => $place($s ? $tv->Placement($s['id'], $pools) : 'own'), 'catOptions' => $this->CategoryOptions($cats, '')];
+                }
+            }
+            catch (SourceError $e)
+            {
+                $error = $e->getMessage();
+            }
+        }
+        usort($mine, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+        return [
+            'q' => $q,
+            'searched' => $q !== '',
+            'error' => $error,
+            'results' => $results,
+            'none' => $q !== '' && $error === '' && !$results,
+            'mine' => array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name'], 'category' => $s['category'] === '' ? 'Sorted by video' : Categories::Label($s['category']),
+                'count' => self::Plural($s['items'], 'video', 'videos'), 'place' => $place($tv->Placement($s['id'], $pools)), 'text' => mb_strtolower($s['name'])], array_values($mine)),
+            'count' => self::Plural(count($mine), 'channel', 'channels'),
         ];
     }
 

@@ -68,8 +68,11 @@ final class Tv
             $have[$c['kind'] === 'live' ? $c['source_id'] . ':' . ((json_decode($c['rules'], true) ?: [])['ext'] ?? '') : (string)$c['source_id']] = true;
         $new = [];
         $order = array_flip(array_keys(Categories::ALL));
-        foreach ($this->db->All('SELECT id, kind, name, category FROM sources') as $s)
+        $builtins = [];
+        foreach ($this->db->All('SELECT id, kind, name, category, builtin FROM sources') as $s)
         {
+            if ($s['builtin'] !== null)
+                $builtins[$s['builtin']] = (int)$s['id'];
             $cat = $s['category'] !== '' ? $s['category'] : 'more';
             if ($s['kind'] === 'm3u')
             {
@@ -81,20 +84,40 @@ final class Tv
                 }
                 foreach ($this->db->All("SELECT ext_id, title, category FROM items WHERE source_id = ? AND type = 'live' ORDER BY ord", [$s['id']]) as $it)
                     if (!isset($have[$s['id'] . ':' . $it['ext_id']]))
-                        $new[] = [$order[$it['category']] ?? 99, $it['title'], 'live', (int)$s['id'], ['ext' => $it['ext_id']]];
+                        $new[] = [$order[$it['category']] ?? 99, $it['title'], 'live', (int)$s['id'], ['ext' => $it['ext_id']], true, null];
             }
             elseif (!isset($have[(string)$s['id']]))
-                $new[] = [$order[$cat] ?? 99, $s['name'], 'source', (int)$s['id'], []];
+            {
+                // A pooled lineup source is on the TV through the theme channels: its own starts off.
+                $own = empty(Lineup::DEFAULTS[(string)$s['builtin']][4]['pool']);
+                $new[] = [$order[$cat] ?? 99, $s['name'], 'source', (int)$s['id'], [], $own, null];
+            }
         }
-        if (!$new)
-            return;
-        usort($new, fn($a, $b) => [$a[0], mb_strtolower($a[1])] <=> [$b[0], mb_strtolower($b[1])]);
-        $this->db->Write(function (Db $db) use ($new) {
-            $n = max(self::FIRST - 1, (int)$db->Value('SELECT MAX(number) FROM channels'));
-            foreach ($new as [, $name, $kind, $source, $rules])
-                $db->Exec('INSERT INTO channels (number, name, kind, source_id, rules, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                    [++$n, mb_substr($name, 0, 120), $kind, $source, json_encode($rules, JSON_UNESCAPED_SLASHES), 'auto', $this->now]);
-        });
+        // The theme channels the TV starts with, each once (one the person removed stays removed).
+        $offered = (array)$this->db->Setting('pools_offered', []);
+        $pools = array_diff(array_keys(Lineup::POOLS), $offered);
+        foreach ($pools as $key)
+        {
+            if ($this->db->Value('SELECT id FROM channels WHERE builtin = ?', [$key]) !== null)
+                continue;
+            [$name, $r] = Lineup::POOLS[$key];
+            $r['sources'] = array_values(array_filter(array_map(fn($b) => $builtins[$b] ?? 0, $r['builtins'] ?? [])));
+            $rules = self::CleanRules($r);
+            if ($rules['sources'] || $rules['categories'] || $rules['words'])
+                $new[] = [$order[$rules['categories'][0] ?? 'movies'] ?? 99, $name, 'mix', null, $rules, true, $key];
+        }
+        if ($new)
+        {
+            usort($new, fn($a, $b) => [$a[0], mb_strtolower($a[1])] <=> [$b[0], mb_strtolower($b[1])]);
+            $this->db->Write(function (Db $db) use ($new) {
+                $n = max(self::FIRST - 1, (int)$db->Value('SELECT MAX(number) FROM channels'));
+                foreach ($new as [, $name, $kind, $source, $rules, $on, $builtin])
+                    $db->Exec('INSERT INTO channels (number, name, kind, source_id, rules, enabled, made_by, builtin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [++$n, mb_substr($name, 0, 120), $kind, $source, json_encode($rules, JSON_UNESCAPED_SLASHES), $on ? 1 : 0, 'auto', $builtin, $this->now]);
+            });
+        }
+        if ($pools)
+            $this->db->SetSetting('pools_offered', array_keys(Lineup::POOLS));
     }
 
     /** Every channel (off ones too) for the channels page and the assistant: id, number, name, kind, rules, enabled. */
@@ -309,6 +332,88 @@ final class Tv
             $this->db->Exec('UPDATE channels SET enabled = 0 WHERE id = ?', [$id]);
     }
 
+    /** Every mix channel, for "put it in a pool": [{id, name, sources}] by name. */
+    public function Pools(): array
+    {
+        $out = [];
+        foreach ($this->db->All("SELECT id, name, rules FROM channels WHERE kind = 'mix' ORDER BY name COLLATE NOCASE") as $c)
+            $out[] = ['id' => (int)$c['id'], 'name' => $c['name'], 'sources' => self::CleanRules(json_decode($c['rules'], true) ?: [])['sources']];
+        return $out;
+    }
+
+    /**
+     * How a source is on the TV: 'own' (its own channel is on), 'pool:<id>' (a mix lists it, its own is off) or 'off'
+     * (neither: its videos are still in Browse, search and channels by category).
+     */
+    public function Placement(int $sourceId, ?array $pools = null): string
+    {
+        if ((int)$this->db->Value("SELECT enabled FROM channels WHERE source_id = ? AND kind = 'source'", [$sourceId]) === 1)
+            return 'own';
+        foreach ($pools ?? $this->Pools() as $p)
+            if (in_array($sourceId, $p['sources'], true))
+                return 'pool:' . $p['id'];
+        return 'off';
+    }
+
+    /**
+     * Puts a source on the TV: $how = own (its own channel, in no pool), pool:<mix id> (in that pool, its own channel
+     * off), new:<name> (a new pool of it), off (neither). One place at a time; a pool left with nothing goes. Returns
+     * what it did, in words.
+     */
+    public function Place(int $sourceId, string $how): string
+    {
+        $this->Sync();
+        $own = $this->db->Value("SELECT id FROM channels WHERE source_id = ? AND kind = 'source'", [$sourceId]);
+        if ($own === null)
+            throw new SourceError('That source has no channel to place.');
+        $target = null;
+        if (str_starts_with($how, 'pool:'))
+        {
+            $target = (int)substr($how, 5);
+            if ($this->db->Value("SELECT id FROM channels WHERE id = ? AND kind = 'mix'", [$target]) === null)
+                throw new SourceError('There\'s no such pool.');
+        }
+        elseif (str_starts_with($how, 'new:'))
+        {
+            $name = trim(substr($how, 4));
+            if ($name === '')
+                throw new SourceError('Give the pool a name.');
+        }
+        elseif (!in_array($how, ['own', 'off'], true))
+            throw new SourceError('Say how it goes on the TV.');
+        $changed = [(int)$own];
+        $this->db->Write(function (Db $db) use ($sourceId, $own, $how, $target, &$changed) {
+            foreach ($this->Pools() as $p)
+            {
+                if ($p['id'] === $target || !in_array($sourceId, $p['sources'], true))
+                    continue;
+                $rules = self::CleanRules(json_decode((string)$db->Value('SELECT rules FROM channels WHERE id = ?', [$p['id']]), true) ?: []);
+                $rules['sources'] = array_values(array_diff($rules['sources'], [$sourceId]));
+                $changed[] = $p['id'];
+                if (!$rules['sources'] && !$rules['categories'] && !$rules['words'])
+                    $db->Exec('DELETE FROM channels WHERE id = ?', [$p['id']]);
+                else
+                    $db->Exec('UPDATE channels SET rules = ? WHERE id = ?', [json_encode($rules, JSON_UNESCAPED_SLASHES), $p['id']]);
+            }
+            $db->Exec('UPDATE channels SET enabled = ? WHERE id = ?', [$how === 'own' ? 1 : 0, $own]);
+        });
+        foreach ($changed as $id)
+            $this->Rebuild($id);
+        if ($target !== null)
+        {
+            $c = $this->Get($target);
+            if (!in_array($sourceId, $c['rules']['sources'], true))
+                $this->Update($target, ['sources' => [...$c['rules']['sources'], $sourceId]]);
+            return "In the pool $c[name] (channel $c[number]).";
+        }
+        if (str_starts_with($how, 'new:'))
+        {
+            $c = $this->Create(['name' => trim(substr($how, 4)), 'sources' => [$sourceId], 'order' => 'shuffle']);
+            return "In a new pool, $c[name] (channel $c[number]).";
+        }
+        return $how === 'own' ? 'On its own channel.' : 'No channel of its own.';
+    }
+
     private function FreeNumber(int $want): int
     {
         if ($want > 0)
@@ -464,8 +569,9 @@ final class Tv
             }
             if ($rules['categories'])
             {
-                $either[] = 'i.category IN (' . implode(',', array_fill(0, count($rules['categories']), '?')) . ')';
-                array_push($args, ...$rules['categories']);
+                $cats = array_values(array_unique(array_merge(...array_map([Categories::class, 'Members'], $rules['categories']))));
+                $either[] = 'i.category IN (' . implode(',', array_fill(0, count($cats), '?')) . ')';
+                array_push($args, ...$cats);
             }
             if ($either)
                 $sql .= ' AND (' . implode(' OR ', $either) . ')';

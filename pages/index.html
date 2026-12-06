@@ -2,6 +2,7 @@
 <div class="app">
     <div class="screen">
     <header class="top" data-top>
+        <button type="button" class="icon-btn back-btn" data-back title="Back (Esc)" aria-label="Back" hidden>←</button>
         <a class="brand" href="#/"><img src="/icon.png" alt="" width="30" height="30"> <span>xe-tube</span></a>
         <nav class="tabs" data-nav aria-label="Main">
             <a href="#/" data-nav-key="home">Home</a>
@@ -15,6 +16,7 @@
             <input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off">
         </form>
         <button type="button" class="icon-btn" data-assist-open title="Assistant" aria-label="Assistant">✨</button>
+        <a class="icon-btn yt-icon" href="#/youtube" data-nav-key="youtube" title="YouTube channels" aria-label="YouTube channels">▶</a>
         <a class="icon-btn" href="#/sources" data-nav-key="sources" title="Sources" aria-label="Sources">📡</a>
         <a class="icon-btn" href="#/settings" data-nav-key="settings" title="Settings" aria-label="Settings">⚙</a>
         <time class="clock" data-clock></time>
@@ -44,15 +46,15 @@
 <!-- Pieces js/tube.js puts together on the page (it fills [data-slot]s with text only; a [data-optional] slot left empty
      is taken out). Whole views come from the server: GET /view/… (pages/view/). -->
 <template data-tpl="loading"><div class="loading"><span class="spinner"></span> Loading…</div></template>
-<template data-tpl="failed"><div class="empty"><h2>That didn't load</h2><p data-slot="text"></p><p><a class="btn" href="#/">Home</a></p></div></template>
-<template data-tpl="no-page"><div class="empty"><h2>There's no such page</h2></div></template>
+<template data-tpl="failed"><div class="empty"><h2>That didn't load</h2><p data-slot="text"></p><p><button type="button" class="btn" data-back>← Back</button> <a class="btn" href="#/">Home</a></p></div></template>
+<template data-tpl="no-page"><div class="empty"><h2>There's no such page</h2><p><button type="button" class="btn" data-back>← Back</button></p></div></template>
 <template data-tpl="confirm"><div><h2 data-slot="title"></h2><p class="muted" data-slot="text"></p>
     <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes data-slot="yes"></button></footer></div></template>
 <template data-tpl="age"><div><h2>Show adult content?</h2>
     <p class="muted">Adult content is only for adults, and only comes from sources you add yourself. Make sure you have the right to watch it where you are.</p>
     <label class="field check"><input type="checkbox" data-age> I am 18 or older</label>
     <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn accent" data-yes disabled>Show it</button></footer></div></template>
-<template data-tpl="player-msg"><div class="ph-msg"><div><p data-slot="text"></p><button type="button" class="btn" data-open data-optional>Open in browser ↗</button></div></div></template>
+<template data-tpl="player-msg"><div class="ph-msg"><div><p data-slot="text"></p><span class="ph-acts"><button type="button" class="btn" data-back>← Back</button> <button type="button" class="btn" data-open data-optional>Open in browser ↗</button></span></div></div></template>
 <template data-tpl="bumper"><div class="bumper"><img alt="" loading="lazy" data-optional>
     <div class="bumper-body"><div class="hero-kicker"><span data-slot="channel"></span> · up next</div><h2 data-slot="title"></h2><p data-count class="muted"></p></div></div></template>
 <template data-tpl="osd-digits"><div><div class="osd-num"><span data-slot="digits"></span><span class="blink">_</span></div></div></template>

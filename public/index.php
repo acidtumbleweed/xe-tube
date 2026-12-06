@@ -14,6 +14,7 @@
  *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?},
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
  *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/start-over, /api/sources/iptv-org {kind: category|country, code}, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
+ *        /api/youtube/subscribe {channel, name, category, tv: own|pool:<id>|new:<name>|off}, /api/youtube/place {source, tv},
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
  *   POST /api/tv/channels/arrange {by: category|kind|name}, /api/tv/channels/live {items: [item ids]} (playlist streams as channels), /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
@@ -70,6 +71,7 @@ $sources = new Sources($db);
 $taste = new Taste($db);
 $settings = new Settings($db, $taste);
 $sources->InstallLineup();
+$sources->SortAgain();
 $shows = new Shows($db);
 $shows->EnsureTagged();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
@@ -183,6 +185,17 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
             case ($key = $route('~^/api/sources/more/([a-z0-9\-]+)$~')) !== null:
                 $s = $sources->AddMore($key);
                 json_out(['source' => $sources->Refresh($s['id'])]);
+            case $path === '/api/youtube/subscribe':
+                // A channel found on the YouTube page: added as a source, then put on the TV as asked.
+                $channel = (string)($b['channel'] ?? '');
+                if (!preg_match('~^UC[\w-]{22}$~', $channel))
+                    throw new SourceError('That isn\'t a YouTube channel.');
+                $s = $sources->Add('youtube', $channel, ['name' => (string)($b['name'] ?? ''), 'category' => (string)($b['category'] ?? '')]);
+                session_write_close();
+                $s = $sources->Refresh($s['id']);
+                json_out(['source' => $s, 'placed' => $tv()->Place($s['id'], (string)($b['tv'] ?? 'own'))]);
+            case $path === '/api/youtube/place':
+                json_out(['placed' => $tv()->Place((int)($b['source'] ?? 0), (string)($b['tv'] ?? ''))]);
             case $path === '/api/sources/iptv-org':
                 if (!$settings->IptvOrg())
                     throw new SourceError('Turn on community live TV in Settings first.');

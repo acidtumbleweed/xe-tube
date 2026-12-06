@@ -27,7 +27,7 @@ namespace XeTube;
  */
 final class Db
 {
-    public const VERSION = 4;
+    public const VERSION = 5;
     private \SQLite3 $db;
 
     public function __construct(string $file)
@@ -153,6 +153,12 @@ final class Db
                 ALTER TABLE items ADD COLUMN ep_title TEXT NOT NULL DEFAULT '';
                 ALTER TABLE items ADD COLUMN episodes INTEGER;
                 CREATE INDEX IF NOT EXISTS items_show ON items (show_id);
+                SQL);
+        if ($have < 5)
+            // A theme channel the TV started with (`Lineup::POOLS` key).
+            $this->db->exec(<<<SQL
+                ALTER TABLE channels ADD COLUMN builtin TEXT;
+                CREATE UNIQUE INDEX IF NOT EXISTS channels_builtin ON channels (builtin);
                 SQL);
         $this->db->exec('PRAGMA user_version = ' . self::VERSION);
         $this->db->exec('COMMIT');
