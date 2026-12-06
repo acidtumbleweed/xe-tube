@@ -675,6 +675,48 @@ test('tv: an Archive film plays from its MP4 (looked up once) and its length is 
     same(1, count(array_filter($asked, fn($u) => str_contains($u, 'film_a/files'))), 'asked once');
 });
 
+test('tv: a YouTube video that can\'t play here is checked ahead, taken out, and the channel carries on', function () use (&$web, &$asked) {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $db->Exec("UPDATE sources SET kind = 'youtube' WHERE id = ?", [$ids['films']]);
+    foreach (['Film A' => 'blockedAAA1', 'Film B' => 'playsBBBB2'] as $title => $vid)
+        $db->Exec('UPDATE items SET play = ? WHERE title = ?', [json_encode(['kind' => 'youtube', 'id' => $vid]), $title]);
+    $web = ['https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DplaysBBBB2' => '{"title":"Film B"}',
+        'https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DblockedAAA1' => [401, 'Unauthorized']];
+    $asked = [];
+    $films = (int)$db->Value('SELECT number FROM channels WHERE source_id = ?', [$ids['films']]);
+    $d = $tv()->Tune($films);
+    same('Film B', $d['now']['title'], 'the one that plays is on instead');
+    same($now - 900, $d['now']['startsAt'], 'from where the other was, so it joins in progress');
+    same(0, (int)$db->Value("SELECT embed FROM items WHERE title = 'Film A'"), 'marked');
+    same(1, (int)$db->Value("SELECT embed FROM items WHERE title = 'Film B'"), 'and the good one too');
+    same(0, (int)$db->Value("SELECT COUNT(*) FROM schedule sc JOIN items i ON i.id = sc.item_id WHERE i.title = 'Film A'"), 'never planned again');
+    $n = count($asked);
+    $tv()->Tune($films);
+    same($n, count($asked), 'each video is asked about once');
+
+    // The player found one (a region lock oEmbed doesn't know about): the same.
+    $bread = (int)$db->Value("SELECT id FROM items WHERE title = 'Bread'");
+    $cook = (int)$db->Value('SELECT id FROM channels WHERE source_id = ?', [$ids['cook']]);
+    $tv()->Plan();
+    $at = (int)$db->Value('SELECT MIN(starts_at) FROM schedule WHERE item_id = ? AND ends_at > ?', [$bread, $now]);
+    $tv()->Unplayable($bread);
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM schedule WHERE item_id = ?  AND ends_at > ?', [$bread, $now]), 'off the schedule');
+    same(1, (int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND starts_at = ?', [$cook, $at]), 'something else in its place');
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM schedule a JOIN schedule b ON a.channel_id = b.channel_id AND a.id < b.id AND a.starts_at < b.ends_at AND b.starts_at < a.ends_at WHERE a.channel_id = ?', [$cook]), 'no overlaps');
+
+    // A source whose owner refuses every app (YouTube's error 152): after three, all of it comes off; one that played keeps it on.
+    $news = (int)$db->Value('SELECT id FROM channels WHERE source_id = ?', [$ids['news']]);
+    $clips = array_map('intval', array_column($db->All("SELECT id FROM items WHERE source_id = ? AND type = 'video' ORDER BY id", [$ids['news']]), 'id'));
+    $tv()->Unplayable($clips[0]);
+    $tv()->Unplayable($clips[1]);
+    ok((int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND ends_at > ?', [$news, $now]) > 0, 'two refused: the rest stays');
+    $tv()->Unplayable($clips[2]);
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND ends_at > ?', [$news, $now]), 'three, none played: the source is off the TV');
+    $tv()->Played($clips[2]);
+    $tv()->Plan();
+    ok((int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND ends_at > ?', [$news, $now]) > 0, 'once one played here, the source is back (refused videos stay out)');
+});
+
 test('settings: TV hours, ads and mode from their lists', function () {
     $db = fresh();
     $set = new Settings($db, new Taste($db));

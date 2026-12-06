@@ -295,11 +295,14 @@ function play(it, resume) {
   stopPlayer = () => {};
   const box = qs('[data-player]');
   const p = it.play;
-  if (p.kind === 'youtube') {
+  if (p.kind === 'youtube' && it.embed === 0) {
+    playerMessage(box, 'Its owner doesn\'t let it play outside YouTube (or not where you are).', it);
+  } else if (p.kind === 'youtube') {
     const params = new URLSearchParams({ autoplay: '1', rel: '0', modestbranding: '1', playsinline: '1', enablejsapi: '1', origin: location.origin });
     if (resume) params.set('start', String(resume));
     box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(p.id)}?${params}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${h(it.title)}"></iframe>`;
-    if (it.type !== 'live') youTubeProgress(box.querySelector('iframe'), it.id);
+    if (it.type !== 'live') youTubeProgress(box.querySelector('iframe'), it);
+    else stopPlayer = youTubeTalk(box.querySelector('iframe'), null, (code) => playerMessage(box, ytBlocked(code), it));
   } else if (p.kind === 'iframe') {
     box.innerHTML = `<iframe src="${h(p.url)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${h(it.title)}"></iframe>`;
   } else {
@@ -352,25 +355,40 @@ function loadHls() {
   return hlsPromise;
 }
 
-// YouTube's embedded player says where it is (postMessage "infoDelivery") once asked to ("listening"); saved every 15 s.
-function youTubeProgress(frame, id) {
-  let pos = 0, len = 0, saved = 0;
+// YouTube's embedded player talks by postMessage once asked to ("listening"): infoDelivery (where it is, its state) and,
+// once registered, onError (100 = gone, 101/150 = its owner doesn't allow other sites, 2/5 = can't play). Returns a stop.
+function youTubeTalk(frame, onInfo, onError) {
   const onMessage = (e) => {
     if (e.source !== frame.contentWindow || typeof e.data !== 'string') return;
-    let d;
-    try { d = JSON.parse(e.data); } catch { return; }
-    const info = d?.info;
-    if (!info) return;
-    if (typeof info.currentTime === 'number') pos = info.currentTime;
-    if (typeof info.duration === 'number' && info.duration > 0) len = info.duration;
-    if (len && Date.now() - saved > 15000) { saved = Date.now(); post(`/api/progress/${id}`, { position: pos, length: len }).catch(() => {}); }
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m?.event === 'onError') onError?.(Number(m.info));
+    else if (m?.info && typeof m.info === 'object') onInfo?.(m.info);
   };
   window.addEventListener('message', onMessage);
-  const listen = () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'xt', channel: 'widget' }), '*');
+  const say = (o) => frame.contentWindow?.postMessage(JSON.stringify({ ...o, id: 'xt', channel: 'widget' }), '*');
+  const listen = () => { say({ event: 'listening' }); say({ event: 'command', func: 'addEventListener', args: ['onError'] }); };
   frame.addEventListener('load', () => { listen(); setTimeout(listen, 1500); });
+  return () => window.removeEventListener('message', onMessage);
+}
+
+const ytBlocked = (code) => code === 101 || code === 150 || code === 100
+  ? 'Its owner doesn\'t let it play outside YouTube (or not where you are).' : 'YouTube can\'t play it here.';
+
+// YouTube's embedded player says where it is (postMessage "infoDelivery") once asked to ("listening"); saved every 15 s.
+function youTubeProgress(frame, it) {
+  let pos = 0, len = 0, saved = 0;
+  const stop = youTubeTalk(frame, (info) => {
+    if (typeof info.currentTime === 'number') pos = info.currentTime;
+    if (typeof info.duration === 'number' && info.duration > 0) len = info.duration;
+    if (len && Date.now() - saved > 15000) { saved = Date.now(); post(`/api/progress/${it.id}`, { position: pos, length: len }).catch(() => {}); }
+  }, (code) => {
+    post(`/api/items/${it.id}/unplayable`).catch(() => {});
+    playerMessage(frame.parentElement, ytBlocked(code), it);
+  });
   stopPlayer = () => {
-    window.removeEventListener('message', onMessage);
-    if (len) post(`/api/progress/${id}`, { position: pos, length: len }).catch(() => {});
+    stop();
+    if (len) post(`/api/progress/${it.id}`, { position: pos, length: len }).catch(() => {});
   };
 }
 
@@ -577,22 +595,20 @@ function playAt(box, slot, offset, d) {
     box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(p.id)}?${params}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${h(slot.title)}"></iframe>`;
     const frame = box.querySelector('iframe');
     const send = (func, args = []) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 'xt', channel: 'widget' }), '*');
-    const onMessage = (e) => {
-      if (e.source !== frame.contentWindow || typeof e.data !== 'string') return;
-      let m;
-      try { m = JSON.parse(e.data); } catch { return; }
-      const info = m?.info;
-      if (!info) return;
+    const stop = youTubeTalk(frame, (info) => {
       if (typeof info.currentTime === 'number') s.pos = info.currentTime;
       if (typeof info.duration === 'number' && info.duration > 0) s.len = info.duration;
       if (typeof info.playerState === 'number') { s.playing = info.playerState === 1 || info.playerState === 3; s.ended = info.playerState === 0; }
       if (s.len && Date.now() - s.saved > 30000) { s.saved = Date.now(); save(); }
-    };
-    window.addEventListener('message', onMessage);
-    const listen = () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'xt', channel: 'widget' }), '*');
-    frame.addEventListener('load', () => { listen(); setTimeout(listen, 1500); });
+    }, (code) => {
+      // It won't play here: xe-tube takes it off the schedule, and the channel carries on with what replaced it.
+      stop();
+      s.failed = true;
+      box.innerHTML = `<div class="ph-msg"><p>${h(ytBlocked(code))} Finding what's on instead…</p></div>`;
+      post(`/api/items/${slot.id}/unplayable`).catch(() => {}).finally(() => setTimeout(() => { if (tv.number === d.channel.number && qs('[data-player]') === box) tune(d.channel.number); }, 1500));
+    });
     return { pos: () => s.pos, playing: () => s.playing, ended: () => s.ended, seek: (t) => send('seekTo', [t, true]),
-      stop: () => { window.removeEventListener('message', onMessage); save(); } };
+      stop: () => { stop(); save(); } };
   }
   if (p.kind === 'iframe') {
     // PeerTube's embed takes a start; the Archive's doesn't (those play from their MP4 when they have one).
@@ -668,7 +684,8 @@ function drawTvProgress(d, ctl) {
   if (bar) bar.style.width = Math.min(100, (t - slot.startsAt) / (slot.endsAt - slot.startsAt) * 100).toFixed(2) + '%';
   const drift = qs('[data-tv-drift]');
   const pos = ctl?.pos();
-  if (!drift || pos === null || pos === undefined) return;
+  if (!drift) return;
+  if (pos === null || pos === undefined || !ctl.playing()) { drift.textContent = ''; return; }
   const behind = Math.round(t - slot.startsAt - pos);
   const room = slot.endsAt - slot.startsAt - slot.length;
   drift.textContent = behind > 5
@@ -780,7 +797,7 @@ async function sourcesView() {
   const row = (s) => `<tr class="${s.enabled ? '' : 'off'}" data-id="${s.id}" data-text="${h((s.name + ' ' + s.kindLabel + ' ' + s.address).toLowerCase())}">
       <td><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''} title="On"></td>
       <td class="name"><a href="#/s/${s.id}">${h(s.name)}</a><div class="kind">${h(s.kindLabel)}${s.builtin ? ' · default lineup' : ''}</div>
-        ${s.error ? `<div class="err">${h(s.error)}</div>` : ''}</td>
+        ${s.error ? `<div class="err">${h(s.error)}</div>` : ''}${s.onlyOnSite ? '<div class="small muted">YouTube won\'t play its videos in other apps: they\'re left off the TV.</div>' : ''}</td>
       <td><select data-f="category">${catOptions(s.category)}</select></td>
       <td>${s.kind === 'youtube' && s.config.channel ? `<label class="field check small"><input type="checkbox" data-f="live" ${s.live ? 'checked' : ''}> Live</label>` : ''}</td>
       <td><label class="field check small" title="Hidden unless adult content is on"><input type="checkbox" data-f="adult" ${s.adult ? 'checked' : ''}> 18+</label></td>

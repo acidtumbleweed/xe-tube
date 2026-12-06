@@ -94,14 +94,18 @@ final class Sources
 
     // region reading
 
+    /** A source's row, and how many of its videos YouTube refused here / played here (Tv::Unplayable, Tv::Played). */
+    private const VIEW_COLS = '*, (SELECT COUNT(*) FROM items i WHERE i.source_id = sources.id AND i.embed = 0) AS refused_n,
+        (SELECT COUNT(*) FROM items i WHERE i.source_id = sources.id AND i.embed = 2) AS played_n';
+
     public function All(): array
     {
-        return array_map([$this, 'View'], $this->db->All('SELECT * FROM sources ORDER BY builtin IS NOT NULL, name COLLATE NOCASE'));
+        return array_map([$this, 'View'], $this->db->All('SELECT ' . self::VIEW_COLS . ' FROM sources ORDER BY builtin IS NOT NULL, name COLLATE NOCASE'));
     }
 
     public function Get(int $id): ?array
     {
-        $row = $this->db->One('SELECT * FROM sources WHERE id = ?', [$id]);
+        $row = $this->db->One('SELECT ' . self::VIEW_COLS . ' FROM sources WHERE id = ?', [$id]);
         return $row === null ? null : $this->View($row);
     }
 
@@ -131,6 +135,7 @@ final class Sources
             'refreshedAt' => $row['refreshed_at'] === null ? null : (int)$row['refreshed_at'],
             'error' => $row['error'],
             'items' => (int)$row['item_count'],
+            'onlyOnSite' => (int)($row['refused_n'] ?? 0) >= Tv::REFUSED_SOURCE && (int)($row['played_n'] ?? 0) === 0,
         ];
     }
 

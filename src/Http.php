@@ -21,18 +21,23 @@ final class Http
     {
         if (!preg_match('~^https?://[^/\s]+~i', $url))
             throw new SourceError('Only http:// and https:// addresses can be read.');
-        $headers = ['User-Agent: ' . ($browser ? self::BROWSER : self::AGENT), 'Accept-Language: en'];
-        if ($browser)
-            $headers[] = 'Cookie: CONSENT=YES+1';
-        if (self::$transport !== null)
-            $r = (self::$transport)($url, $headers);
-        else
-            $r = self::Fetch($url, $headers, $timeout);
+        $r = self::Answer($url, $browser, $timeout);
         if ($r['status'] === 404)
             throw new SourceError('Not found (404): ' . self::Short($url));
         if ($r['status'] < 200 || $r['status'] >= 300)
             throw new SourceError(($r['status'] ? "The server answered {$r['status']}" : 'No answer') . ': ' . self::Short($url));
         return $r['body'];
+    }
+
+    /** A GET's status and body, whatever the status (0 = no answer). */
+    public static function Answer(string $url, bool $browser = false, int $timeout = 20): array
+    {
+        if (!preg_match('~^https?://[^/\s]+~i', $url))
+            throw new SourceError('Only http:// and https:// addresses can be read.');
+        $headers = ['User-Agent: ' . ($browser ? self::BROWSER : self::AGENT), 'Accept-Language: en'];
+        if ($browser)
+            $headers[] = 'Cookie: CONSENT=YES+1';
+        return self::$transport !== null ? (self::$transport)($url, $headers) : self::Fetch($url, $headers, $timeout);
     }
 
     /** JSON from a GET, as an array. */

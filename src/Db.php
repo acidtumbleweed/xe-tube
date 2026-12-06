@@ -22,7 +22,7 @@ namespace XeTube;
  */
 final class Db
 {
-    public const VERSION = 2;
+    public const VERSION = 3;
     private \SQLite3 $db;
 
     public function __construct(string $file)
@@ -127,6 +127,10 @@ final class Db
                 );
                 SQL);
         }
+        if ($have < 3)
+            // Whether a video plays inside xe-tube: NULL = not known yet, 1 = it does, 0 = only on its own site (YouTube
+            // owners can turn embedding off, or keep a video to some countries).
+            $this->db->exec('ALTER TABLE items ADD COLUMN embed INTEGER');
         $this->db->exec('PRAGMA user_version = ' . self::VERSION);
         $this->db->exec('COMMIT');
     }

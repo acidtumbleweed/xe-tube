@@ -36,6 +36,9 @@ final class Tv
     public const FIRST = 2;
     public const LIVE_PER_SOURCE = 200;
     public const MAX_WORDS = 8;
+    /** A source with this many videos YouTube refused here and none that ever played: its videos stay off the TV. */
+    public const REFUSED_SOURCE = 3;
+    private const REFUSED_SQL = 'SELECT source_id FROM items WHERE embed IS NOT NULL GROUP BY source_id HAVING SUM(embed = 0) >= ' . self::REFUSED_SOURCE . ' AND SUM(embed = 2) = 0';
     /** Old slots kept (the guide can look back a little). */
     private const KEEP_PAST = 3 * 3600;
 
@@ -295,13 +298,14 @@ final class Tv
             $this->db->Exec('DELETE FROM schedule WHERE channel_id = ? AND starts_at > ?', [$channel, $this->now]);
     }
 
-    private function Extend(array $c, int $end, int $until): void
+    private function Extend(array $c, int $end, int $until, bool $exact = false): void
     {
         $queue = $this->Candidates($c);
         if (!$queue)
             return;
-        // A channel with nothing planned starts on the last half hour, so something is already "on".
-        $at = $end > $this->now ? $end : intdiv($this->now, 1800) * 1800;
+        // A channel with nothing planned starts on the last half hour, so something is already "on"; $exact carries on
+        // where a programme was taken out (Unplayable), so what replaces it joins in progress.
+        $at = $exact || $end > $this->now ? $end : intdiv($this->now, 1800) * 1800;
         $known = array_filter(array_column($queue, 'duration'), fn($d) => $d > 0);
         sort($known);
         $guess = $known ? $known[intdiv(count($known), 2)] : self::GUESS;
@@ -335,7 +339,7 @@ final class Tv
     {
         $rules = json_decode($c['rules'], true) ?: [];
         $sql = 'SELECT i.id, i.source_id, i.published, i.ord, i.duration, a.at ' . Catalog::FROM . ' LEFT JOIN aired a ON a.channel_id = ? AND a.item_id = i.id WHERE '
-            . Catalog::Filter($this->adult, [], true) . " AND i.type = 'video' AND i.duration <= " . self::MAX_LENGTH . ' AND (i.duration = 0 OR i.duration >= 30)';
+            . Catalog::Filter($this->adult, [], true) . " AND i.type = 'video' AND (i.embed IS NULL OR i.embed > 0) AND i.source_id NOT IN (' . self::REFUSED_SQL . ') AND i.duration <= " . self::MAX_LENGTH . ' AND (i.duration = 0 OR i.duration >= 30)';
         $args = [$c['id']];
         if ($c['kind'] === 'source')
         {
@@ -425,6 +429,7 @@ final class Tv
     public function Tune(int $number): array
     {
         $this->Plan();
+        $this->CheckAhead($number);
         $row = $this->db->Value('SELECT id FROM channels WHERE number = ?', [$number]);
         $c = $row === null ? null : $this->Get((int)$row);
         if ($c === null || !$c['enabled'])
@@ -452,6 +457,69 @@ final class Tv
             'nextChannel' => $i === false ? null : $numbers[($i + 1) % count($numbers)],
             'numbers' => $numbers,
         ];
+    }
+
+    /**
+     * YouTube lets owners stop a video playing outside youtube.com (or outside some countries); the TV would show "This
+     * video is unavailable" for a whole slot. Before tuning in, what's on and next are asked about once (oEmbed, kept in
+     * items.embed) and any that can't play here are taken out (a few rounds: the replacement is checked too).
+     */
+    private function CheckAhead(int $number): void
+    {
+        for ($round = 0; $round < 4; $round++)
+        {
+            $bad = false;
+            foreach ($this->db->All("SELECT i.id, i.play FROM schedule sc JOIN channels c ON c.id = sc.channel_id JOIN items i ON i.id = sc.item_id
+                JOIN sources s ON s.id = i.source_id WHERE c.number = ? AND sc.ends_at > ? AND s.kind = 'youtube' AND i.embed IS NULL ORDER BY sc.starts_at LIMIT 2",
+                [$number, $this->now]) as $r)
+            {
+                $ok = Fetch\YouTube::Embeddable((string)((json_decode($r['play'], true) ?: [])['id'] ?? ''));
+                if ($ok === null)
+                    continue;
+                if ($ok)
+                    $this->db->Exec('UPDATE items SET embed = 1 WHERE id = ?', [$r['id']]);
+                else
+                {
+                    $this->Unplayable((int)$r['id']);
+                    $bad = true;
+                }
+            }
+            if (!$bad)
+                return;
+        }
+    }
+
+    /**
+     * A video that doesn't play here (checked ahead, or the player said so): marked (items.embed 0; 1 = oEmbed allows
+     * it, 2 = it played here) and taken off every schedule from where it was (what follows is planned again from that
+     * point, so the channel keeps going).
+     */
+    public function Unplayable(int $item): void
+    {
+        $this->db->Exec('UPDATE items SET embed = 0 WHERE id = ?', [$item]);
+        // Some owners refuse every app (YouTube's error 152): after a few, the whole source comes off.
+        $source = (int)$this->db->Value('SELECT source_id FROM items WHERE id = ?', [$item]);
+        $refused = (bool)$this->db->Value('SELECT 1 FROM (' . self::REFUSED_SQL . ') WHERE source_id = ?', [$source]);
+        $from = $this->db->All('SELECT channel_id, MIN(starts_at) AS s FROM schedule WHERE ends_at > ? AND item_id IN ('
+            . ($refused ? 'SELECT id FROM items WHERE source_id = ?' : '?') . ') GROUP BY channel_id', [$this->now, $refused ? $source : $item]);
+        if (!$from)
+            return;
+        $until = $this->now + $this->Hours() * 3600;
+        $this->db->Write(function () use ($from, $until) {
+            foreach ($from as $f)
+            {
+                $this->db->Exec('DELETE FROM schedule WHERE channel_id = ? AND starts_at >= ?', [$f['channel_id'], $f['s']]);
+                $c = $this->db->One('SELECT * FROM channels WHERE id = ?', [$f['channel_id']]);
+                if ($c !== null)
+                    $this->Extend($c, (int)$f['s'], $until, true);
+            }
+        });
+    }
+
+    /** It played here (the page saves where it got to): proof its source's videos can play in xe-tube. */
+    public function Played(int $item): void
+    {
+        $this->db->Exec('UPDATE items SET embed = 2 WHERE id = ?', [$item]);
     }
 
     /** channel id => the live stream it shows now (a live source's stream, an IPTV entry), as a card with its play. */

@@ -283,6 +283,7 @@ final class Catalog
             'progress' => !empty($r['length']) ? round(min(1, (float)$r['position'] / (float)$r['length']), 3) : 0,
             'liked' => (int)($r['liked'] ?? 0),
             'watched' => !empty($r['watched_at']),
+            'embed' => isset($r['embed']) ? (int)$r['embed'] : null,
         ];
     }
 }

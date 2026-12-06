@@ -253,4 +253,27 @@ final class YouTube
             throw new SourceError('YouTube\'s feed couldn\'t be read.');
         return $xml;
     }
+
+    /**
+     * Whether a video may play in another site's player, from YouTube's oEmbed: 200 = yes, 401/403 = its owner turned
+     * embedding off, 404 = private or gone (neither plays here), anything else = not known (null).
+     */
+    public static function Embeddable(string $id): ?bool
+    {
+        if (!preg_match('~^[\w-]{6,20}$~', $id))
+            return null;
+        try
+        {
+            $r = Http::Answer('https://www.youtube.com/oembed?format=json&url=' . rawurlencode('https://www.youtube.com/watch?v=' . $id), false, 8);
+        }
+        catch (SourceError)
+        {
+            return null;
+        }
+        return match (true) {
+            $r['status'] >= 200 && $r['status'] < 300 => true,
+            in_array($r['status'], [401, 403, 404], true) => false,
+            default => null,
+        };
+    }
 }

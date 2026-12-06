@@ -27,7 +27,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   to `GRID`, short videos to the minute). Its queries use `Catalog::Filter` (adult, hidden, disliked) like Catalog's.
   Settings that change what's planned call `Rebuild()`. Lengths: `YouTube::Lengths` (Videos tab), Archive `runtime` +
   `Archive::File` (MP4, kept in items.stream), `Duration::Mp4`, `Taste::Progress`. The page keeps to the server's clock
-  (`tv.skew`); modes absorb | strict.
+  (`tv.skew`); modes absorb | strict. **Videos that won't play here** (`items.embed`: NULL unknown, 0 refused, 1 oEmbed
+  allows, 2 played here): `Tv::CheckAhead` asks oEmbed about what's on/next before tuning in; the player reports any
+  YouTube error (`youTubeTalk` onError → POST /api/items/{id}/unplayable → `Tv::Unplayable`: off every schedule, the
+  channel re-planned from that point); a source with `REFUSED_SOURCE` refused and none played (owners who refuse every
+  app: error 152) stays off the TV. Never pretend to be another site to get round an owner's choice.
 - **Assistant** (`Assistant`, xe-agent through lib/XeAgent.php, copied from xe-agent): one schema (every field
   required), look-ups (`READS`) run by xe-tube for up to `MAX_STEPS` rounds, changes (`CHANGES`) returned as proposals
   and re-checked by `Clean` in `Apply`. Never adult (category, flag, results) unless adult is on. A new power = an
