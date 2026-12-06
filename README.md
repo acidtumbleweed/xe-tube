@@ -35,7 +35,8 @@ xe-tube starts with a lineup shaped like basic cable: 34 free, official channels
 
 Every one is the network's or creator's own channel, or public-domain film from the Internet Archive. **Sources → More
 official channels** has about fifty more (CNN, Sky News, NFL, Nat Geo, Tasty, KEXP…), one click each. Remove any in
-Sources; **Restore the default lineup** puts the defaults back. A new version of xe-tube adds the sources its lineup
+Sources; **Restore the default lineup** puts the defaults back, and **Start over…** removes every source, channel and
+mix (and what you watched of them) and starts again from the defaults alone; settings stay. A new version of xe-tube adds the sources its lineup
 gained and retires the ones it dropped (never one you added), and never brings back one you removed.
 
 ## Classic TV

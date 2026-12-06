@@ -934,6 +934,20 @@ test('assistant: every field of the format is required', function () {
 
 // endregion
 
+test('sources: start over = only the default lineup, no channels or mixes, settings kept', function () {
+    [$db, $s] = stocked();
+    $db->Exec("INSERT INTO channels (number, name, kind, rules, made_by, created_at) VALUES (90, 'My mix', 'mix', '{}', 'person', 0)");
+    $db->SetSetting('removed_builtins', ['x']);
+    $db->SetSetting('tv_hours', 9);
+    same(count(Lineup::DEFAULTS), $s->StartOver(), 'the defaults added');
+    same(count(Lineup::DEFAULTS), (int)$db->Value('SELECT COUNT(*) FROM sources WHERE builtin IS NOT NULL'), 'only them');
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM sources WHERE builtin IS NULL'), 'none of mine');
+    same([0, 0], [(int)$db->Value('SELECT COUNT(*) FROM items'), (int)$db->Value('SELECT COUNT(*) FROM channels')], 'no videos or channels left');
+    same(9, (int)$db->Setting('tv_hours'), 'settings stay');
+    $s->InstallLineup();
+    same(count(Lineup::DEFAULTS), (int)$db->Value('SELECT COUNT(*) FROM sources'), 'the next start adds nothing more');
+});
+
 // region shows
 
 test('episodes: show names and numbers from titles; films and trailers are not shows', function () {

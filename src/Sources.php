@@ -106,6 +106,26 @@ final class Sources
         return $this->AddMissingBuiltins();
     }
 
+    /**
+     * Starts over: every source goes (with its videos, what you watched of them and its TV channel), every channel and
+     * mix too, and only the default lineup comes back, to be read like a first start. Settings stay. Returns how many
+     * sources it added.
+     */
+    public function StartOver(): int
+    {
+        $keys = array_keys(Lineup::DEFAULTS);
+        $this->db->Write(function (Db $db) use ($keys) {
+            $db->Exec('DELETE FROM channels');
+            $db->Exec('DELETE FROM sources');
+            $db->Exec('DELETE FROM shows');
+            $db->SetSetting('removed_builtins', null);
+            foreach (Lineup::DEFAULTS as $key => [$kind, $name, $config, $category])
+                $this->Insert($kind, $name, $config, $category, false, $key);
+            $db->SetSetting('lineup_offered', $keys);
+        });
+        return count($keys);
+    }
+
     private function AddMissingBuiltins(): int
     {
         $removed = (array)$this->db->Setting('removed_builtins', []);

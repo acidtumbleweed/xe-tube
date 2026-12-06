@@ -973,6 +973,15 @@ async function sourcesView() {
       if (r.added) { sourcesView(); refreshDue(); }
     } catch (err) { toast(err.message, true); }
   };
+  qs('[data-start-over]', el).onclick = async () => {
+    if (!await confirmBox('Start over with the default lineup?', 'Every source goes, with its videos, what you watched and liked of them, and every TV channel and mix. Only the default lineup comes back. Your settings and favourite categories stay.', 'Start over')) return;
+    try {
+      const r = await post('/api/sources/start-over');
+      toast(`Starting again with ${plural(r.added, 'source', 'sources')}.`);
+      await sourcesView();
+      refreshDue();
+    } catch (err) { toast(err.message, true); }
+  };
   qs('[data-refresh-all]', el).onclick = () => refreshDue(true);
   qsa('[data-more-add]', el).forEach((b) => b.onclick = async () => {
     b.disabled = true;

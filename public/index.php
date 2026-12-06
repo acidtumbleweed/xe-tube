@@ -13,7 +13,7 @@
  *        /api/channel/{id}?page= (a source's own page), /api/sources, /api/due, /api/settings
  *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?},
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
- *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
+ *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/start-over, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
  *   POST /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
@@ -185,6 +185,8 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
                 json_out(['source' => $sources->Refresh($s['id'])]);
             case $path === '/api/sources/restore':
                 json_out(['added' => $sources->RestoreLineup()]);
+            case $path === '/api/sources/start-over':
+                json_out(['added' => $sources->StartOver()]);
             case ($id = $route('~^/api/sources/(\d+)$~')) !== null:
                 json_out(['source' => $sources->Update((int)$id, array_intersect_key($b, array_flip(['name', 'category', 'adult', 'enabled', 'live'])))]);
             case ($id = $route('~^/api/sources/(\d+)/remove$~')) !== null:
