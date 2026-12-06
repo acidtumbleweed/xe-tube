@@ -96,7 +96,10 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   `AddLive`, off = `Remove`). Its attribute is `data-guide-box` (the guide grid is `[data-guide]`: never reuse it). Source and
   category pages filter/sort streams on the server (`Catalog::LiveFilter`/`LiveSql`/`LiveFacets`, query region, country,
   status, sort; `components/live-bar.html`; tube.js `livePage`/`wireLiveBar`, kept in localStorage `xe-tube-live`;
-  `checkStreams` is shared with the picker). Playlists read before marks existed are read again once
+  `checkStreams` is shared with the picker). The Live page (`Catalog::LiveGuide($q)`: a row per category, its first `ROW`
+  + count, sources you like first via `LikedSources`; never every stream in one row) links each to #/live/<slug|all>
+  (`Catalog::LiveList`, a paged grid, view `live-list`); both take the same filter. Changing the filter drops kept
+  live/s/c pages, so Back never shows a list drawn with the old one. Playlists read before marks existed are read again once
   (`Sources::ReadPlaylistsAgain`, setting `playlists_version`).
 - **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
   episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when

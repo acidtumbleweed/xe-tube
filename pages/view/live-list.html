@@ -1,0 +1,5 @@
+<div class="page">
+    <page-head><h1>{icon} {title}</h1><span class="grow"></span><a class="btn small" href="#/live">All of Live TV</a></page-head>
+    <if cond="{bar}"><live-bar bar="{bar}" /></if>
+    <if cond="{items}"><paged-grid items="{items}" next="{next}" /><else /><empty-state>No channels match.</empty-state></if>
+</div>

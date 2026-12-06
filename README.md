@@ -101,6 +101,10 @@ bury the guide. Its streams are in Live TV and search, and **Channels → Add li
 channel yet, with a search box, a category and a playlist filter, **Tick all shown** and up to 500 at a time. A picked
 stream becomes a channel after the last one; **Remove** takes it off again.
 
+**Live TV** has a row per category with its first 24 channels and how many there are; **See all** (or **Every
+channel**) opens the whole list as a grid, 60 at a time with Show more. The region, country, status and sort choice
+at the top of the page applies to the rows, the full lists and the playlist pages alike, and is remembered.
+
 **Sort every channel** (Channels) numbers them all again in one go: **by category** (then sources, your mixes and live
 streams; the default), **by kind** (sources, then mixes, then live streams, each by category) or **by name**. Channels
 that are switched off go last.

@@ -636,7 +636,7 @@ a.guide-ch:focus-visible .num { color: #fff; }
 .see-all .thumb b { font-size: 30px; line-height: 1; }
 .see-all .card-title { color: var(--muted); }
 .page.flush { padding-left: 0; padding-right: 0; }
-.page.flush > .page-head, .page.flush .empty { padding-left: var(--gutter); padding-right: var(--gutter); }
+.page.flush > .page-head, .page.flush > .live-bar, .page.flush .empty { padding-left: var(--gutter); padding-right: var(--gutter); }
 .page.flush .row { scroll-margin-top: calc(var(--top) + 8px); }
 .more-channels summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .more-channels summary::-webkit-details-marker { display: none; }

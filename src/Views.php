@@ -40,7 +40,8 @@ final class Views
             'home' => $this->Render('view/home', $this->Home()),
             'categories' => $this->Render('view/categories', $this->Browse()),
             'category' => $page > 0 ? $this->Render('view/more', $this->CategoryMore($arg, $page)) : $this->Render('view/category', $this->Category($arg, $q)),
-            'live' => $this->Render('view/live', $this->Live()),
+            'live' => $arg === '' ? $this->Render('view/live', $this->Live($q))
+                : ($page > 0 ? $this->Render('view/more', $this->LiveMore($arg, $page, $q)) : $this->Render('view/live-list', $this->LiveList($arg, $q))),
             'source' => $page > 0 ? $this->Render('view/more', $this->SourceMore((int)$arg, $page, $q)) : $this->Render('view/source', $this->Source((int)$arg, $q)),
             'search' => $this->Render('view/search', $this->Search((string)($q['q'] ?? ''))),
             'watch' => $this->Render('view/watch', $this->Watch((int)$arg)),
@@ -233,10 +234,27 @@ final class Views
         return ['items' => $this->Cards($d['items']), 'next' => $d['more'] ? '/view/category/' . rawurlencode($slug) . '?page=' . ($page + 1) : ''];
     }
 
-    private function Live(): array
+    private function Live(array $q = []): array
     {
-        $groups = array_map(fn($g) => ['items' => $this->Cards($g['items'])] + $g + ['link' => '', 'icon' => ''], ($this->catalog)()->LiveGuide()['groups']);
-        return ['groups' => $groups, 'count' => self::Plural(array_sum(array_map(fn($g) => count($g['items']), $groups)), 'channel', 'channels') . ' on now'];
+        $d = ($this->catalog)()->LiveGuide($q);
+        $groups = array_map(fn($g) => ['title' => $g['title'] . ' · ' . number_format($g['count']), 'icon' => $g['icon'], 'items' => $this->Cards($g['items']),
+            'link' => $g['count'] > count($g['items']) ? '#/live/' . rawurlencode($g['slug']) : ''], $d['groups']);
+        return ['groups' => $groups, 'count' => self::Plural($d['total'], 'channel', 'channels') . ' on now', 'all' => $d['total'] > Catalog::ROW,
+            'bar' => $d['facets'] ? $this->LiveBar($d['facets'], $d['live']) : null];
+    }
+
+    private function LiveList(string $slug, array $q = []): array
+    {
+        $d = ($this->catalog)()->LiveList($slug, 0, $q);
+        return ['title' => $d['title'], 'icon' => $d['icon'], 'items' => $this->Cards($d['items']),
+            'next' => $d['more'] ? '/view/live/' . rawurlencode($slug) . '?' . http_build_query(['page' => 1] + array_filter($d['live'])) : '',
+            'bar' => $d['facets'] ? $this->LiveBar($d['facets'], $d['live']) : null];
+    }
+
+    private function LiveMore(string $slug, int $page, array $q = []): array
+    {
+        $d = ($this->catalog)()->LiveList($slug, $page, $q);
+        return ['items' => $this->Cards($d['items']), 'next' => $d['more'] ? '/view/live/' . rawurlencode($slug) . '?' . http_build_query(['page' => $page + 1] + array_filter($d['live'])) : ''];
     }
 
     private function Source(int $id, array $q = []): array

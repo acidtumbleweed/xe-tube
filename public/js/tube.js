@@ -193,7 +193,11 @@ function wireLiveBar(el, url) {
   const bar = qs('[data-live-bar]', el);
   if (!bar) return;
   const pick = (k) => qs(`[data-lb="${k}"]`, bar);
-  const save = (f) => { try { localStorage.setItem('xe-tube-live', JSON.stringify(f)); } catch {} };
+  // The filter is shared by every live list, so pages kept for Back (drawn with the old one) are dropped.
+  const save = (f) => {
+    try { localStorage.setItem('xe-tube-live', JSON.stringify(f)); } catch {}
+    for (const h of [...kept.keys()]) if (['live', 's', 'c'].includes(pageOf(h))) kept.delete(h);
+  };
   const redraw = async (focusKey) => {
     const top = main.scrollTop;
     const el2 = await draw(url + liveQuery());
@@ -1865,7 +1869,7 @@ async function route() {
   loading();
   try {
     if (page === '') await homeView();
-    else if (page === 'live') await draw('/view/live');
+    else if (page === 'live') await livePage('/view/live' + (arg ? '/' + encodeURIComponent(decodeURIComponent(arg)) : ''));
     else if (page === 'browse') await draw('/view/categories');
     else if (page === 'tv' && arg) await tvView(Number(arg));
     else if (page === 'tv') await guideView();

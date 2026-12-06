@@ -181,17 +181,57 @@ final class Catalog
         ];
     }
 
-    /** Every live channel, grouped by category (the ones you like first). */
-    public function LiveGuide(): array
+    /**
+     * The Live page: a row per category (the ones you like first), each its first `ROW` channels (sources you like
+     * first) with how many there are, all through the live filter $q. The full lists are `LiveList`.
+     */
+    public function LiveGuide(array $q = []): array
     {
         $affinity = $this->taste->Affinity();
-        $by = [];
-        foreach ($this->Live($affinity, 2000, false) as $card)
-            $by[$card['category']][] = $card;
+        $f = self::LiveFilter($q);
+        [$lw, $la, $lo] = self::LiveSql($f);
+        $base = self::FROM . self::CHECKS . ' WHERE ' . $this->Where(true) . " AND i.type = 'live' $lw";
+        $counts = [];
+        foreach ($this->db->All("SELECT i.category, COUNT(*) AS n $base GROUP BY i.category", [self::Fresh(), ...$la]) as $r)
+            $counts[$r['category']] = (int)$r['n'];
+        $liked = $this->LikedSources($affinity);
         $groups = [];
-        foreach ($this->taste->CategoryOrder(array_keys($by), $affinity) as $slug)
-            $groups[] = ['slug' => $slug, 'title' => Categories::Label($slug), 'icon' => Categories::ALL[$slug][1] ?? '', 'items' => $by[$slug]];
-        return ['groups' => $groups];
+        foreach ($this->taste->CategoryOrder(array_keys($counts), $affinity) as $slug)
+            $groups[] = ['slug' => $slug, 'title' => Categories::Label($slug), 'icon' => Categories::ALL[$slug][1] ?? '', 'count' => $counts[$slug],
+                'items' => $this->Cards($this->db->All('SELECT ' . self::COLS_CHECKED . " $base AND i.category = ? ORDER BY $lo $liked s.name COLLATE NOCASE, i.ord LIMIT " . self::ROW,
+                    [self::Fresh(), ...$la, $slug]))];
+        return ['groups' => $groups, 'total' => array_sum($counts), 'live' => $f, 'facets' => $this->HasPlaylists('1 = 1', []) ? $this->LiveFacets('1 = 1', []) : null];
+    }
+
+    /** Every live channel in one category ('all' = every one), through the live filter, a page at a time. */
+    public function LiveList(string $slug, int $page = 0, array $q = []): array
+    {
+        if ($slug !== 'all' && (!Categories::Exists($slug) || ($slug === Categories::ADULT && !$this->adult)))
+            throw new SourceError('There\'s no such category.');
+        $scope = $slug === 'all' ? ['1 = 1', []] : ['i.category = ?', [$slug]];
+        $f = self::LiveFilter($q);
+        [$lw, $la, $lo] = self::LiveSql($f);
+        $liked = $this->LikedSources($this->taste->Affinity());
+        $rows = $this->db->All('SELECT ' . self::COLS_CHECKED . ' ' . self::FROM . self::CHECKS . ' WHERE ' . $this->Where(true) . " AND i.type = 'live' AND {$scope[0]} $lw ORDER BY $lo $liked s.name COLLATE NOCASE, i.ord LIMIT ? OFFSET ?",
+            [self::Fresh(), ...$scope[1], ...$la, self::PAGE + 1, $page * self::PAGE]);
+        return ['slug' => $slug, 'title' => $slug === 'all' ? 'Every live channel' : Categories::Label($slug), 'icon' => $slug === 'all' ? '📡' : Categories::ALL[$slug][1],
+            'items' => $this->Cards(array_slice($rows, 0, self::PAGE)), 'more' => count($rows) > self::PAGE, 'page' => $page, 'live' => $f,
+            'facets' => $page === 0 && $this->HasPlaylists($scope[0], $scope[1]) ? $this->LiveFacets($scope[0], $scope[1]) : null];
+    }
+
+    /** An ORDER BY piece putting the sources you like first ('' when there are none); ids are ints. */
+    private function LikedSources(array $affinity): string
+    {
+        $cases = '';
+        foreach ($affinity['sources'] as $id => $score)
+            if ($score > 0)
+                $cases .= ' WHEN ' . (int)$id . ' THEN ' . -(float)$score;
+        return $cases === '' ? '' : "CASE s.id$cases ELSE 0 END, ";
+    }
+
+    private function HasPlaylists(string $scope, array $args): bool
+    {
+        return (bool)$this->db->Value("SELECT 1 FROM items i JOIN sources s ON s.id = i.source_id WHERE s.kind = 'm3u' AND i.type = 'live' AND $scope LIMIT 1", $args);
     }
 
     /** One source's own page: everything it offers, in its order; a playlist's streams filtered and sorted by $live. */

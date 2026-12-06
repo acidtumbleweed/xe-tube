@@ -1080,6 +1080,13 @@ test('live filters: a playlist page by region, country and status, sorted by cou
     $card = array_column($cat->Source($sid)['items'], null, 'title');
     same(['fr', 'online', false], [$card['Alpha']['country'], $card['Alpha']['checked'], $card['Alpha']['geo']], 'tiles carry them');
     ok($card['Bravo']['geo'], 'geo on its tile');
+    // The Live page: rows of the first ROW with counts, through the same filter; the full list a page at a time.
+    $g = array_column($cat->LiveGuide(['region' => 'eu'])['groups'], null, 'slug');
+    same([2, ['Alpha', 'Charlie']], [$g['news']['count'], array_column($g['news']['items'], 'title')], 'a row through the filter');
+    ok($cat->LiveGuide()['facets'] !== null, 'the Live page gets the bar');
+    same(['Alpha', 'Charlie', 'Delta', 'Bravo', 'Echo', 'On now'], array_column($cat->LiveList('news', 0, ['sort' => 'country'])['items'], 'title'), 'a category\'s full list');
+    same(['Alpha', 'Charlie'], array_column($cat->LiveList('all', 0, ['region' => 'eu'])['items'], 'title'), 'every channel, filtered');
+    refused(fn() => $cat->LiveList('nope'), 'no such category');
 });
 
 test('tv: renumber every channel by category, kind or name; off ones last', function () {
