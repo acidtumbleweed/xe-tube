@@ -31,6 +31,7 @@ use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
 use Phpxe\Desktop\Desktop;
 use XeTube\AiError;
 use XeTube\Assistant;
+use XeTube\Backup;
 use XeTube\Catalog;
 use XeTube\Categories;
 use XeTube\Db;
@@ -78,6 +79,7 @@ $shows->EnsureTagged();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
 $tv = fn() => new Tv($db, $catalog(), $settings->Adult());
 $assistant = fn() => Assistant::ForApp($dataDir, $db, $sources, $tv(), $settings->Adult());
+$backup = fn() => Backup::ForApp($dataDir, $db);
 $views = fn() => new Views(dirname(__DIR__) . '/build', $catalog, $tv, $sources, $settings, $desktop, (string)($_COOKIE['tz'] ?? ''), null, $shows);
 $route = fn(string $re) => preg_match($re, $path, $m) ? $m[1] : null;
 
@@ -131,6 +133,8 @@ if ($method === 'GET' || $method === 'HEAD')
                 json_out(['due' => $sources->Due()]);
             case $path === '/api/settings':
                 json_out(['settings' => $settings->All(), 'categories' => Categories::List(true)]);
+            case $path === '/api/backup':
+                json_out($backup()->State());
             case $path === '/api/tv':
                 session_write_close();
                 json_out($tv()->Guide(isset($_GET['from']) ? (int)$_GET['from'] : null, (int)($_GET['hours'] ?? 3)));
@@ -265,6 +269,12 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
             case $path === '/api/tv/rebuild':
                 $tv()->Rebuild();
                 json_out(['ok' => true]);
+            case $path === '/api/backup/save':
+                set_time_limit(0);
+                json_out(['saved' => $backup()->Save(isset($b['drive']) ? (string)$b['drive'] : null)]);
+            case $path === '/api/backup/load':
+                set_time_limit(0);
+                json_out($backup()->Load(isset($b['drive']) ? (string)$b['drive'] : null));
             case $path === '/api/forget':
                 $taste->Forget();
                 json_out(['ok' => true]);

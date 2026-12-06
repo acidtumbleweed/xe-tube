@@ -1602,10 +1602,58 @@ async function settingsView() {
     const on = !e.currentTarget.classList.contains('on');
     if (await save({ tvmaze: on }, on ? 'Show pages ask TVmaze.' : 'Show pages list only what your sources have.')) settingsView();
   };
+  moveBox(el);
   qs('[data-forget]', el).onclick = async () => {
     if (!await confirmBox('Forget your history?', 'Continue watching, likes, dislikes and hidden videos are cleared. This can\'t be undone.', 'Forget')) return;
     try { await post('/api/forget'); toast('Forgotten.'); } catch (err) { toast(err.message, true); }
   };
+}
+
+/**
+ * Settings → Move to another computer: the backup goes to (or comes from) the drive vault through xe-agent, which asks
+ * for the password in its own window, so these calls wait for the person.
+ */
+async function moveBox(el) {
+  const box = qs('[data-move]', el);
+  const line = qs('[data-move-state]', box);
+  const saveBtn = qs('[data-move-save]', box);
+  const loadBtn = qs('[data-move-load]', box);
+  const when = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const show = async () => {
+    let s;
+    try { s = await get('/api/backup'); } catch (err) { line.textContent = err.message; return; }
+    if (!box.isConnected) return;
+    const ok = s.running && s.status === 'allowed';
+    saveBtn.disabled = !ok;
+    loadBtn.disabled = !ok || !s.saved.length;
+    if (!ok) { line.textContent = s.message; return; }
+    const vaults = s.drives.filter((d) => d.vault).length;
+    line.textContent = s.saved.length
+      ? s.saved.map((b) => `Saved on ${b.drive_name}: ${when(b.saved)}${b.locked ? ' (with a password of its own)' : ''}.`).join(' ')
+      : !s.drives.length ? 'No drive is plugged in.' : vaults ? 'No backup of xe-tube on the drives plugged in yet.' : 'No vault on the drives plugged in yet: saving makes one (xe-agent asks for a new password).';
+  };
+  const busy = (on, text) => {
+    saveBtn.disabled = loadBtn.disabled = on;
+    if (text) line.textContent = text;
+  };
+  saveBtn.onclick = async () => {
+    busy(true, 'Type the vault\'s password in xe-agent\'s window…');
+    try {
+      const r = await post('/api/backup/save');
+      toast(`Saved to the vault on ${r.saved.drive.split('/').pop()}.`);
+    } catch (err) { toast(err.message, true); }
+    show();
+  };
+  loadBtn.onclick = async () => {
+    if (!await confirmBox('Load from your drive?', 'Everything xe-tube has on this computer is replaced by the backup: settings, sources, channels and history.', 'Load')) return;
+    busy(true, 'Type the vault\'s password in xe-agent\'s window…');
+    try {
+      const r = await post('/api/backup/load');
+      toast(`Loaded: ${r.sources} sources, ${r.channels} channels.`);
+      setTimeout(() => location.reload(), 900);
+    } catch (err) { toast(err.message, true); show(); }
+  };
+  show();
 }
 
 // endregion

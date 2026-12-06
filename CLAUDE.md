@@ -41,6 +41,12 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   required), look-ups (`READS`) run by xe-tube for up to `MAX_STEPS` rounds, changes (`CHANGES`) returned as proposals
   and re-checked by `Clean` in `Apply`. Never adult (category, flag, results) unless adult is on. A new power = an
   enum entry + `Clean` + `Apply`/`Read` + the system prompt + a test with `FakeAgent`.
+- **Moving to another computer** (`Backup`, Settings → Move to another computer, GET /api/backup, POST
+  /api/backup/save|load): `Export` = whole rows of `TABLES` (ids kept) gzipped, minus `SKIP_SETTINGS`; `Import`
+  replaces them in one `Db::Write` with only columns this version has, empties `REMADE` (schedule, guides), refuses a
+  newer backup. Kept as item `everything` in the drive vault through xe-agent's `Vault*` client calls (the password is
+  typed in xe-agent's window, never here). A new table that's the person's own = a `TABLES` entry (in dependency
+  order); one made on each computer = `REMADE`. Keep the moving test green.
 - **Screens are phpxe components** (prefer them always; other ways only when needed): `Views` gathers the data and
   renders pages/view/<name> built from components/ (GET /view/…, times in the `tz` cookie's zone); tube.js inserts
   the HTML and wires events. JS builds markup only for players, the TV clock/remote, and small `<template data-tpl>`

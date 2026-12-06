@@ -164,6 +164,16 @@ noir", "find more official cooking channels". It looks things up itself (YouTube
 collections, what a source offers) and proposes changes; nothing changes until you press **Apply**. It only proposes
 official, legal sources and never anything adult unless you turned adult content on.
 
+## Moving to another computer
+
+Settings → **Move to another computer** keeps everything xe-tube knows (settings, sources and what they listed,
+channels and their mixes, live picks, what you watched, liked and hid, shows) in the encrypted **drive vault** on your
+removable drive: the one vault all your xe apps share, kept by [xe-agent](https://github.com/acidtumbleweed/xe-agent).
+**Save** sends the backup to xe-agent, which opens its own window: pick the drive and type the vault's password (or make
+a vault there). On the other computer, plug the drive in and **Load**: it replaces what's there. xe-tube never sees the
+password. Schedules, programme guides, stream checks and recent YouTube searches are made again on each computer;
+folder sources point at the same paths, so they need those folders there too.
+
 ## Adding your own
 
 Sources → Add a source. Anything you have the right to watch:
@@ -227,6 +237,7 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `src/Episodes.php` | reading show names, seasons and episodes from titles and file names |
 | `src/Shows.php` | sorting a source's videos into shows, Archive items into episodes, asking TVmaze (`src/Fetch/TvMaze.php`) |
 | `src/Duration.php` | running times from text and MP4 headers |
+| `src/Backup.php` | moving to another computer: everything as one gzipped JSON file, kept in the drive vault through xe-agent |
 | `src/Assistant.php` | the assistant: what it sees, its look-ups, checking and applying its proposals (`lib/XeAgent.php` = xe-agent's client) |
 | `src/Views.php` | every screen drawn on the server: gathers the data and renders `pages/view/<name>` (GET /view/…) |
 | `pages/view/*.html`, `components/*.html` | the screens and their parts as phpxe templates (`composer build` → build/) |

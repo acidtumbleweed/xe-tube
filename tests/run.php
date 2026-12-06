@@ -23,6 +23,7 @@ use XeTube\Fetch\YouTube;
 use XeTube\Tv;
 use XeTube\Regions;
 use XeTube\Assistant;
+use XeTube\Backup;
 use XeTube\AiError;
 use XeTube\Views;
 use XeTube\Episodes;
@@ -1416,6 +1417,72 @@ test('views: a show page with seasons, what is here and what is not; TVmaze can 
 });
 
 // endregion
+
+/** xe-agent's drive vault, kept in memory: what the person would type in xe-agent's window is theirs to answer. */
+final class FakeVault
+{
+    public array $items = [];
+    public string $answer = 'yes';
+
+    public function Status(): string { return 'allowed'; }
+    public function Check(): array { return ['status' => 'allowed']; }
+    public function VaultDrives(): array { return [['path' => '/run/media/you/STICK', 'name' => 'STICK', 'writable' => true, 'vault' => true]]; }
+    public function VaultList(?string $drive = null): array
+    {
+        return array_map(fn($n) => ['drive' => '/run/media/you/STICK', 'drive_name' => 'STICK', 'name' => $n, 'label' => '', 'saved' => '2026-12-06T10:00:00Z', 'bytes' => strlen($this->items[$n]), 'locked' => false], array_keys($this->items));
+    }
+    public function VaultSave(string $name, string $data, array $opts = []): array
+    {
+        if ($this->answer !== 'yes')
+            throw new \XeAgent\Client\XeAgentError($this->answer, 'no');
+        $this->items[$name] = $data;
+        return ['drive' => '/run/media/you/STICK', 'name' => $name, 'label' => $opts['label'] ?? '', 'saved' => '2026-12-06T10:00:00Z', 'bytes' => strlen($data), 'locked' => false];
+    }
+    public function VaultLoad(string $name, ?string $drive = null): array
+    {
+        if ($this->answer !== 'yes')
+            throw new \XeAgent\Client\XeAgentError($this->answer, 'no');
+        if (!isset($this->items[$name]))
+            throw new \XeAgent\Client\XeAgentError('not_found', 'none');
+        return ['data' => $this->items[$name], 'name' => $name, 'saved' => '2026-12-06T10:00:00Z', 'drive' => '/run/media/you/STICK'];
+    }
+}
+
+test('moving to another computer: everything goes to the drive vault and comes back in place of what was there', function () {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $t = $tv();
+    $mix = $t->Create(['name' => 'Bakery', 'categories' => ['food'], 'words' => ['bread'], 'order' => 'newest'], 'person');
+    $item = (int)$db->Value("SELECT id FROM items WHERE title = 'Film B'");
+    (new Taste($db))->Mark($item, 'like');
+    $db->SetSetting('tv_hours', 48);
+    $db->SetSetting('yt_searches', ['q' => []]);
+    $t->Plan();
+    $vault = new FakeVault();
+    same(['running' => true, 'status' => 'allowed', 'message' => '', 'drives' => (new FakeVault())->VaultDrives(), 'saved' => []], (new Backup($db, fn() => $vault))->State(), 'nothing saved yet');
+    (new Backup($db, fn() => $vault))->Save();
+    ok(str_starts_with($vault->items[Backup::NAME], "\x1f\x8b"), 'gzipped');
+    same(1, count((new Backup($db, fn() => $vault))->State()['saved']), 'the page sees it');
+    $want = fn(Db $d) => [$d->All('SELECT id, kind, name, config FROM sources ORDER BY id'), $d->All('SELECT id, number, name, rules, enabled FROM channels ORDER BY id'),
+        $d->All('SELECT * FROM marks'), $d->Value('SELECT COUNT(*) FROM items'), $d->Setting('tv_hours')];
+
+    // The other computer: its own things are replaced.
+    $other = fresh();
+    $other->Exec("INSERT INTO sources (kind, name, created_at) VALUES ('rss', 'Mine here', 1)");
+    $other->SetSetting('yt_searches', ['kept' => 1]);
+    $r = (new Backup($other, fn() => $vault))->Load();
+    same((int)$db->Value('SELECT COUNT(*) FROM sources'), $r['sources'], 'what came in');
+    same($want($db), $want($other), 'sources, channels (the mix too), marks, items and settings as they were');
+    same(['kept' => 1], $other->Setting('yt_searches'), 'kept searches are each computer\'s own');
+    same(0, (int)$other->Value('SELECT COUNT(*) FROM schedule'), 'schedules are planned again there');
+    same('Bakery', (new Tv($other, new Catalog($other, new Taste($other)), false))->Get($mix['id'])['name'], 'the mix works there');
+
+    // Refused: no to the password, a newer xe-tube's backup, not a backup.
+    $vault->answer = 'rejected';
+    refused(fn() => (new Backup($db, fn() => $vault))->Save(), 'You said no');
+    refused(fn() => Backup::Read(gzencode(json_encode(['format' => Backup::FORMAT, 'version' => 1, 'db' => Db::VERSION + 1, 'tables' => []]))), 'newer');
+    refused(fn() => Backup::Read('hello'), 'isn\'t an xe-tube backup');
+    refused(fn() => (new Backup($db, fn() => null))->Save(), 'needs xe-agent');
+});
 
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

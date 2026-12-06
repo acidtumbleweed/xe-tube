@@ -39,6 +39,15 @@
         <div class="switch-row"><div class="grow">Show adult content<div class="small muted">Off: sources marked 18+ and anything they or a playlist mark as adult stay hidden everywhere, and there's no Adult category. xe-tube's own lineup has none; it only comes from sources you add.</div></div>
             <if cond="{s[adult]}"><button type="button" class="btn on" data-adult>On</button><else /><button type="button" class="btn" data-adult>Off</button></if></div>
     </section>
+    <section class="panel" data-move>
+        <h2>Move to another computer</h2>
+        <p class="muted small">Everything xe-tube knows (settings, sources, channels and your picks, what you watched, liked and hid) goes into the encrypted vault on your drive, the one all your xe apps share. xe-agent keeps the vault: it asks for the vault's password in its own window, so xe-tube never sees it. On the other computer, plug the drive in and load it there.</p>
+        <p class="small" data-move-state>Asking xe-agent…</p>
+        <div class="switch-row"><div class="grow">Save to drive<div class="small muted">Replaces the backup of xe-tube in that vault, if there is one.</div></div>
+            <button type="button" class="btn" data-move-save disabled>Save</button></div>
+        <div class="switch-row"><div class="grow">Load from drive<div class="small muted">Puts the backup in place of everything here. Schedules and programme guides are made again.</div></div>
+            <button type="button" class="btn danger" data-move-load disabled>Load</button></div>
+    </section>
     <section class="panel">
         <h2>History</h2>
         <div class="switch-row"><div class="grow">Forget what you watched, liked and hid<div class="small muted">Everything xe-tube learned stays on this computer. Your picked categories stay.</div></div>
