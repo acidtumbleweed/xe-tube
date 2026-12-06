@@ -83,7 +83,7 @@ function clock(sec) {
 
 // region app state
 
-const state = { view: '', lastHash: '', seq: 0 };
+const state = { view: '', lastHash: '', seq: 0, shown: '' };
 
 // The top bar: which tab is lit, the clock, and solid once the page scrolls under it.
 const TAB = { home: 'home', tv: 'tv', channels: 'tv', live: 'live', browse: 'browse', s: 'browse', shows: 'browse', show: 'browse', sources: 'sources', settings: 'settings' };
@@ -115,6 +115,13 @@ main.addEventListener('click', async (e) => {
     strip.scrollBy({ left: Number(b.dataset.scroll) * strip.clientWidth * 0.85, behavior: 'smooth' });
     return;
   }
+  const box = e.target.closest('[data-guide]');
+  if (box) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleGuide(box);
+    return;
+  }
   const more = e.target.closest('[data-more]');
   if (more) {
     more.disabled = true;
@@ -125,6 +132,25 @@ main.addEventListener('click', async (e) => {
       wrap.replaceWith(qs('[data-more-wrap]', f));
     } catch (err) { toast(err.message, true); more.disabled = false; }
   }
+});
+
+// A playlist stream's guide box: on puts it on the guide as a channel (after the last number), off takes it away. Space
+// or Enter on the box does the same, so a long list can be gone through with the keys.
+async function toggleGuide(box) {
+  const on = !box.classList.contains('on');
+  box.classList.add('busy');
+  try {
+    const r = await post('/api/tv/live/guide', { item: Number(box.dataset.guide), on });
+    box.classList.toggle('on', r.on);
+    box.setAttribute('aria-checked', String(r.on));
+    box.title = r.on ? `On the guide as channel ${r.number}: click to take it off` : 'Put it on the guide as a channel';
+    toast(r.on ? `On the guide as channel ${r.number}.` : 'Taken off the guide.');
+  } catch (err) { toast(err.message, true); }
+  box.classList.remove('busy');
+}
+main.addEventListener('keydown', (e) => {
+  const box = e.target.closest?.('[data-guide]');
+  if (box && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); toggleGuide(box); }
 });
 
 // endregion
@@ -886,18 +912,77 @@ async function livePick() {
     yes.disabled = !n;
     yes.textContent = n ? `Add ${plural(n, 'channel', 'channels')}` : 'Add channels';
   };
+  // Status: what a check from here found, else the playlist's own "Geo-blocked" mark.
+  const bad = (o) => ['blocked', 'offline'].includes(o.dataset.status) || (!o.dataset.status && o.dataset.listed === 'geo');
   const filter = () => {
     const q = f('[data-lp-q]').value.trim().toLowerCase();
     const cat = f('[data-lp-cat]').value;
     const src = f('[data-lp-source]')?.value || '';
+    const region = f('[data-lp-region]')?.value || '';
+    const country = f('[data-lp-country]')?.value || '';
+    const status = f('[data-lp-status]').value;
     for (const o of opts)
-      o.hidden = (q && !o.dataset.text.includes(q)) || (cat && o.dataset.cat !== cat) || (src && o.dataset.source !== src);
+      o.hidden = (q && !o.dataset.text.includes(q)) || (cat && o.dataset.cat !== cat) || (src && o.dataset.source !== src)
+        || (region && (o.dataset.region || 'xx') !== region) || (country && o.dataset.country !== country)
+        || (status === 'ok' && bad(o)) || (status === 'online' && o.dataset.status !== 'online');
     f('[data-lp-none-shown]').hidden = shown().length > 0;
     count();
   };
   f('[data-lp-q]').oninput = filter;
   f('[data-lp-cat]').onchange = filter;
+  f('[data-lp-status]').onchange = filter;
   if (f('[data-lp-source]')) f('[data-lp-source]').onchange = filter;
+  const regionSel = f('[data-lp-region]');
+  const countrySel = f('[data-lp-country]');
+  if (regionSel) regionSel.onchange = () => {
+    // The country list keeps to the region picked.
+    for (const o of qsa('option[data-region]', countrySel)) o.hidden = !!regionSel.value && o.dataset.region !== regionSel.value;
+    if (countrySel.selectedOptions[0]?.hidden) countrySel.value = '';
+    filter();
+  };
+  if (countrySel) countrySel.onchange = filter;
+  // Checks the streams shown, a few requests at a time (each asks the server about a handful); Stop ends it.
+  const STATUS = { online: 'Plays here', blocked: 'Blocked here', offline: 'Off the air' };
+  const checkBtn = f('[data-lp-check]');
+  const progress = f('[data-lp-progress]');
+  let checking = null;
+  checkBtn.onclick = async () => {
+    if (checking) { checking.stop = true; return; }
+    const todo = shown();
+    if (!todo.length) return;
+    const run = checking = { stop: false };
+    const per = Number(box.box.querySelector('[data-live-pick]').dataset.checkMax || 4);
+    const batches = [];
+    for (let i = 0; i < todo.length; i += per) batches.push(todo.slice(i, i + per));
+    let done = 0;
+    const tally = { online: 0, blocked: 0, offline: 0 };
+    checkBtn.textContent = 'Stop checking';
+    progress.hidden = false;
+    const show = () => { progress.textContent = `Checked ${done} of ${todo.length}: ${tally.online} play here, ${tally.blocked} blocked, ${tally.offline} off the air.`; };
+    show();
+    const worker = async () => {
+      while (batches.length && !run.stop && box.box.isConnected) {
+        const batch = batches.shift();
+        batch.forEach((o) => { const t = qs('[data-lp-state]', o); t.dataset.lpState = 'checking'; t.textContent = 'Checking…'; });
+        let r = {};
+        try { r = (await post('/api/tv/live/check', { items: batch.map((o) => Number(o.querySelector('input').value)) })).status || {}; }
+        catch (err) { run.stop = true; toast(err.message, true); }
+        for (const o of batch) {
+          const st = r[o.querySelector('input').value] || '';
+          const t = qs('[data-lp-state]', o);
+          o.dataset.status = st;
+          t.dataset.lpState = st;
+          t.textContent = STATUS[st] || '';
+          if (st) { tally[st]++; done++; }
+        }
+        show();
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    checking = null;
+    checkBtn.textContent = 'Check shown streams';
+    if (f('[data-lp-status]').value) filter();
+  };
   f('[data-lp-list]').onchange = count;
   f('[data-lp-all]').onclick = () => { shown().slice(0, 500).forEach((o) => { o.querySelector('input').checked = true; }); count(); };
   f('[data-lp-none]').onclick = () => { opts.forEach((o) => { o.querySelector('input').checked = false; }); count(); };
@@ -1435,12 +1520,39 @@ function goBack() {
   if (trail.length > 1) history.back();
   else if ((location.hash || '#/') !== '#/') location.hash = '#/';
 }
+/** Notes a page in the trail; true when it's a step back (the page before the current one). */
 function noteTrail(hash) {
-  if (trail.length > 1 && trail[trail.length - 2] === hash) trail.pop();
+  let back = false;
+  if (trail.length > 1 && trail[trail.length - 2] === hash) { trail.pop(); back = true; }
   else if (trail[trail.length - 1] !== hash) trail.push(hash);
   if (trail.length > 100) trail.splice(0, trail.length - 100);
   const b = qs('[data-top] [data-back]');
   if (b) b.hidden = hash === '#/' && trail.length <= 1;
+  return back;
+}
+
+// Lists kept as they were left (pages already shown with "Show more", where it was scrolled to, the tile picked), so
+// going back to one lands right there instead of at the top. Only list pages: players, the guide and the editors are
+// drawn fresh. A list visited anew is drawn fresh too.
+const KEEP_PAGES = new Set(['s', 'c', 'search', 'live', 'browse', 'shows', 'show', 'youtube']);
+const KEEP_MAX = 8;
+const kept = new Map();
+const pageOf = (hash) => (hash.match(/^#\/([^/]*)/) || [])[1] ?? '';
+function keepPage(hash) {
+  if (!hash || !KEEP_PAGES.has(pageOf(hash)) || qs('.loading', main) || main.firstElementChild?.matches('.empty')) return;
+  const focus = document.activeElement && main.contains(document.activeElement) ? document.activeElement : null;
+  kept.delete(hash);
+  kept.set(hash, { nodes: [...main.childNodes], scroll: main.scrollTop, focus });
+  while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value);
+}
+function restorePage(hash) {
+  const k = kept.get(hash);
+  if (!k) return false;
+  kept.delete(hash);
+  main.replaceChildren(...k.nodes);
+  main.scrollTop = k.scroll;
+  if (k.focus?.isConnected) k.focus.focus({ preventScroll: true });
+  return true;
 }
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-back]')) { e.preventDefault(); goBack(); }
@@ -1453,7 +1565,9 @@ async function route() {
   const hash = location.hash || '#/';
   if (hash === state.lastHash && state.view !== '') return;
   state.lastHash = hash;
-  noteTrail(hash);
+  keepPage(state.shown);
+  const back = noteTrail(hash);
+  state.shown = hash;
   state.seq++;
   stopPlayer();
   stopPlayer = () => {};
@@ -1461,6 +1575,8 @@ async function route() {
   state.view = page === '' ? 'home' : page === 'c' ? 'c-' + arg : page;
   if (!(page === 'tv' && arg)) tvMode(false);
   markNav();
+  if (back && restorePage(hash)) { solidTop(); return; }
+  kept.delete(hash);
   main.scrollTop = 0;
   loading();
   try {

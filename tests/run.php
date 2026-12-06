@@ -20,6 +20,7 @@ use XeTube\Taste;
 use XeTube\Duration;
 use XeTube\Fetch\YouTube;
 use XeTube\Tv;
+use XeTube\Regions;
 use XeTube\Assistant;
 use XeTube\AiError;
 use XeTube\Views;
@@ -997,6 +998,57 @@ test('tv: a big playlist adds no channels by itself; picked streams do, shown li
     $t->Remove($mine[0]['id']);
     same(2, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE source_id = ?", [$bigId]), 'a picked stream can be removed');
     refused(fn() => $t->AddLive([]), 'Pick');
+});
+
+test('playlists: country and region from tvg-id or the list, "[Geo-blocked]" and "[Not 24/7]" read as marks', function () {
+    $m3u = "#EXTM3U\n"
+        . "#EXTINF:-1 tvg-id=\"BBCNews.uk@HD\" group-title=\"News\",BBC News (720p) [Geo-blocked]\nhttps://tv.example/bbc.m3u8\n"
+        . "#EXTINF:-1 tvg-id=\"Canal.fr\" group-title=\"News\",Canal Info [Not 24/7]\nhttps://tv.example/canal.m3u8\n"
+        . "#EXTINF:-1 tvg-country=\"JP\" group-title=\"Anime\",Anime Box [Geo-blocked;Not 24/7]\nhttps://tv.example/ab.m3u8\n"
+        . "#EXTINF:-1 group-title=\"Music\",No Place\nhttps://tv.example/np.m3u8\n";
+    $items = array_column(M3u::Parse($m3u), null, 'title');
+    same(['BBC News (720p)', 'Canal Info', 'Anime Box', 'No Place'], array_keys($items), 'the marks leave the names');
+    same(['gb', true], [$items['BBC News (720p)']['play']['country'], $items['BBC News (720p)']['play']['geo'] ?? false], 'uk = gb, geo-blocked');
+    same(['fr', true, false], [$items['Canal Info']['play']['country'], $items['Canal Info']['play']['part'] ?? false, $items['Canal Info']['play']['geo'] ?? false], 'not all day');
+    same(['jp', true, true], [$items['Anime Box']['play']['country'], $items['Anime Box']['play']['geo'], $items['Anime Box']['play']['part']], 'both marks');
+    ok(!isset($items['No Place']['play']['country']), 'none known');
+    same('de', M3u::Parse("#EXTM3U\n#EXTINF:-1,Das Erste\nhttps://tv.example/de.m3u8\n", 'de')[0]['play']['country'], 'a country playlist names its own');
+    same(['gb', 'United Kingdom', 'eu', '🇬🇧'], [Regions::Code('UK'), Regions::Name('uk'), Regions::Region('gb'), Regions::Flag('gb')], 'regions');
+    same(['as', 'xx', 'ZZ'], [Regions::Region('jp'), Regions::Region('zz'), Regions::Name('zz')], 'unknown codes are elsewhere');
+});
+
+test('tv: streams checked from here (plays, blocked, off the air), kept by address; the guide box adds and removes', function () use (&$web) {
+    [$db, $ids, $tv] = tvStocked();
+    $big = "#EXTM3U\n";
+    for ($i = 0; $i < Tv::LIVE_AUTO + 4; $i++)
+        $big .= "#EXTINF:-1 tvg-id=\"S$i." . ($i % 2 ? 'us' : 'fr') . "\" group-title=\"News\",Stream $i" . ($i === 1 ? ' [Geo-blocked]' : '') . "\nhttps://tv.example/$i.m3u8\n";
+    $web = ['https://tv.example/big.m3u' => $big, 'https://tv.example/0.m3u8' => "#EXTM3U\n#EXT-X-VERSION:3\n",
+        'https://tv.example/1.m3u8' => [403, 'Forbidden'], 'https://tv.example/2.m3u8' => '<!doctype html><p>Gone</p>',
+        'https://tv.example/3.m3u8' => "\x47\x40\x00\x10binary ts"];
+    $s = new Sources($db);
+    $sid = $s->Add('m3u', 'https://tv.example/big.m3u')['id'];
+    $s->Refresh($sid);
+    $t = $tv();
+    $t->Sync();
+    $byTitle = array_column($t->LiveChoices(), null, 'title');
+    same(['fr', 'eu', false, ''], [$byTitle['Stream 0']['country'], $byTitle['Stream 0']['region'], $byTitle['Stream 0']['geo'], $byTitle['Stream 0']['status']], 'country, region, unchecked');
+    same(['us', 'na', true], [$byTitle['Stream 1']['country'], $byTitle['Stream 1']['region'], $byTitle['Stream 1']['geo']], 'the list says geo-blocked');
+    $id = fn($n) => $byTitle["Stream $n"]['id'];
+    same([$id(0) => 'online', $id(1) => 'blocked', $id(2) => 'offline', $id(3) => 'online', $id(4) => 'offline'],
+        $t->CheckStreams([$id(0), $id(1), $id(2), $id(3), $id(4)]), 'a playlist, 403, a web page, video data, nothing');
+    same(Tv::CHECK_MAX, count($t->CheckStreams(array_column($byTitle, 'id'))), 'a few at a time');
+    $s->Refresh($sid);
+    same('blocked', array_column($tv()->LiveChoices(), null, 'title')['Stream 1']['status'], 'kept when the list is read again');
+    $db->Exec('UPDATE stream_checks SET checked_at = 1');
+    same('', array_column($tv()->LiveChoices(), null, 'title')['Stream 1']['status'], 'an old check is forgotten');
+
+    $r = $t->LiveGuide($id(2), true);
+    ok($r['on'] && $r['number'] > 0, 'on the guide');
+    same($r, $t->LiveGuide($id(2), true), 'once');
+    same([$sid . '|' . $db->Value('SELECT ext_id FROM items WHERE id = ?', [$id(2)]) => $r['number']], $t->LiveOnGuide([$sid]), 'read back');
+    same(['on' => false, 'number' => null], $t->LiveGuide($id(2), false), 'off');
+    same([], $t->LiveOnGuide([$sid]), 'one I added goes');
+    refused(fn() => $t->LiveGuide(999999, true), 'playlist');
 });
 
 test('tv: renumber every channel by category, kind or name; off ones last', function () {

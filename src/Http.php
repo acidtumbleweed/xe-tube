@@ -40,6 +40,44 @@ final class Http
         return self::$transport !== null ? (self::$transport)($url, $headers) : self::Fetch($url, $headers, $timeout);
     }
 
+    /**
+     * Whether a stream answers, reading only its start (a live stream never ends): status and up to $bytes of the body,
+     * within $timeout seconds. Tests: `$transport` too.
+     */
+    public static function Probe(string $url, int $timeout = 6, int $bytes = 16384): array
+    {
+        if (!preg_match('~^https?://[^/\s]+~i', $url))
+            return ['status' => 0, 'body' => ''];
+        $headers = ['User-Agent: ' . self::BROWSER, 'Accept: */*'];
+        if (self::$transport !== null)
+        {
+            $r = (self::$transport)($url, $headers);
+            return ['status' => $r['status'], 'body' => substr($r['body'], 0, $bytes)];
+        }
+        $http = ['method' => 'GET', 'header' => implode("\r\n", $headers), 'timeout' => $timeout, 'ignore_errors' => true,
+            'follow_location' => 1, 'max_redirects' => 5, 'protocol_version' => 1.1];
+        if (($proxy = self::Proxy($url)) !== null)
+            $http += ['proxy' => $proxy, 'request_fulluri' => str_starts_with(strtolower($url), 'http:')];
+        $ssl = ['verify_peer' => true, 'verify_peer_name' => true];
+        if (is_file((string)getenv('SSL_CERT_FILE')))
+            $ssl['cafile'] = getenv('SSL_CERT_FILE');
+        $was = ini_set('default_socket_timeout', (string)$timeout);
+        $h = @fopen($url, 'r', false, stream_context_create(['http' => $http, 'ssl' => $ssl]));
+        if ($was !== false)
+            ini_set('default_socket_timeout', $was);
+        if ($h === false)
+            return ['status' => 0, 'body' => ''];
+        stream_set_timeout($h, $timeout);
+        $body = (string)fread($h, $bytes);
+        $meta = stream_get_meta_data($h);
+        fclose($h);
+        $status = 0;
+        foreach ($meta['wrapper_data'] ?? [] as $line)
+            if (preg_match('~^HTTP/\S+\s+(\d{3})~', (string)$line, $m))
+                $status = (int)$m[1];
+        return ['status' => $status, 'body' => $body];
+    }
+
     /** JSON from a GET, as an array. */
     public static function Json(string $url): array
     {

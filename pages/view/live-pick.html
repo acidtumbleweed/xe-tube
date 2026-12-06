@@ -1,21 +1,40 @@
-<div data-live-pick>
+<div data-live-pick data-check-max="{checkMax}">
     <h2>Put streams on the TV</h2>
     <if cond="{total}">
         <p class="muted small">{count} from your playlists aren't channels yet. Tick the ones you want; each becomes a channel after
-            your last one. Many community lists have streams that are off the air or only play in their own country.</p>
+            your last one. Many community lists have streams that are off the air or only play in their own country:
+            <strong>Check shown streams</strong> asks each one shown whether it answers from here.</p>
+        <p class="muted small" data-lp-progress hidden></p>
         <div class="toolbar live-tools">
             <input type="search" placeholder="Search names" data-lp-q>
             <select data-lp-cat><option value="">Every category</option><foreach collection="{categories}" as="c"><x-option value="{c[slug]}" label="{c[label]}" /></foreach></select>
+            <if cond="{hasPlaces}">
+                <select data-lp-region><option value="">Every region</option><foreach collection="{regions}" as="r"><x-option value="{r[code]}" label="{r[label]}" /></foreach></select>
+                <select data-lp-country><option value="">Every country</option><foreach collection="{countries}" as="c"><option value="{c[code]}" data-region="{c[region]}">{c[label]}</option></foreach></select>
+            </if>
+            <select data-lp-status title="Whether a stream plays from here">
+                <option value="">Any status</option>
+                <option value="ok">Hide blocked and off-air</option>
+                <option value="online">Only ones that played here</option>
+            </select>
             <if cond="{manySources}"><select data-lp-source><option value="">Every playlist</option><foreach collection="{sources}" as="x"><x-option value="{x[id]}" label="{x[name]} ({x[count]})" /></foreach></select></if>
             <button type="button" class="btn small" data-lp-all>Tick all shown</button>
             <button type="button" class="btn small" data-lp-none>Untick all</button>
+            <button type="button" class="btn small" data-lp-check title="Asks each stream shown whether it answers from here: a few at a time, from your computer">Check shown streams</button>
         </div>
         <div class="live-list" data-lp-list>
             <foreach collection="{groups}" as="g"><foreach collection="{g[items]}" as="i">
-                <label class="live-opt" data-text="{i[text]}" data-cat="{i[category]}" data-source="{i[sourceId]}">
+                <label class="live-opt" data-text="{i[text]}" data-cat="{i[category]}" data-source="{i[sourceId]}" data-region="{i[region]}" data-country="{i[country]}" data-listed="{i[listed]}" data-status="{i[status]}">
                     <input type="checkbox" value="{i[id]}">
                     <span class="live-logo"><if cond="{i[thumb]}"><img src="{i[thumb]}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></if></span>
-                    <span class="live-name">{i[title]}</span><span class="muted small">{i[label]}</span>
+                    <span class="live-name">{i[title]}</span>
+                    <span class="live-tags">
+                        <if cond="{i[flag]}"><span class="live-tag" title="{i[countryName]}">{i[flag]} {i[country]}</span></if>
+                        <if cond="{i[geo]}"><span class="live-tag warn" title="The playlist says this only plays in its own country">Geo-blocked</span></if>
+                        <if cond="{i[part]}"><span class="live-tag" title="The playlist says this isn't on all day">Not 24/7</span></if>
+                        <span class="live-tag status" data-lp-state="{i[status]}" title="Checked from here in the last day">{i[statusLabel]}</span>
+                        <span class="muted small">{i[label]}</span>
+                    </span>
                 </label>
             </foreach></foreach>
         </div>

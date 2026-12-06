@@ -153,9 +153,21 @@ final class Views
         ];
     }
 
+    /** Tiles; a playlist's stream also gets its box for the guide (`guide`: on, number). */
     private function Cards(array $items): array
     {
-        return array_map([$this, 'Card'], $items);
+        $cards = array_map([$this, 'Card'], $items);
+        $sids = array_unique(array_map(fn($c) => $c['sourceId'], array_filter($cards, fn($c) => $c['logo'])));
+        if (!$sids)
+            return $cards;
+        $on = ($this->tv)()->LiveOnGuide($sids);
+        foreach ($cards as &$c)
+            if ($c['logo'])
+            {
+                $n = $on[$c['sourceId'] . '|' . $c['extId']] ?? 0;
+                $c['guide'] = ['on' => $n > 0, 'title' => $n > 0 ? "On the guide as channel $n: click to take it off" : 'Put it on the guide as a channel'];
+            }
+        return $cards;
     }
 
     // endregion
@@ -603,17 +615,35 @@ final class Views
         $tv->Sync();
         $groups = [];
         $cats = [];
+        $regions = [];
+        $countries = [];
+        $flagged = 0;
         foreach ($tv->LiveChoices() as $c)
         {
+            $country = $c['country'] !== '' ? Regions::Name($c['country']) : '';
             $groups[$c['sourceId']]['name'] = $c['source'];
             $groups[$c['sourceId']]['id'] = $c['sourceId'];
-            $groups[$c['sourceId']]['items'][] = $c + ['label' => Categories::Label($c['category']), 'text' => mb_strtolower($c['title'] . ' ' . Categories::Label($c['category']))];
+            $groups[$c['sourceId']]['items'][] = $c + ['label' => Categories::Label($c['category']),
+                'text' => mb_strtolower($c['title'] . ' ' . Categories::Label($c['category']) . ' ' . $country),
+                'countryName' => $country, 'flag' => $c['country'] !== '' ? Regions::Flag($c['country']) : '',
+                'listed' => $c['geo'] ? 'geo' : '', 'statusLabel' => Tv::STATUS[$c['status']] ?? ''];
             $cats[$c['category']] = Categories::Label($c['category']);
+            $r = $c['region'] ?: 'xx';
+            $regions[$r] = ($regions[$r] ?? 0) + 1;
+            if ($c['country'] !== '')
+                $countries[$c['country']] = ($countries[$c['country']] ?? 0) + 1;
+            $flagged += ($c['geo'] || $c['status'] !== '') ? 1 : 0;
         }
         asort($cats);
+        $names = array_map([Regions::class, 'Name'], array_combine(array_keys($countries), array_keys($countries)));
+        asort($names);
         $total = array_sum(array_map(fn($g) => count($g['items']), $groups));
         return ['groups' => array_values($groups), 'sources' => array_map(fn($g) => ['id' => $g['id'], 'name' => $g['name'], 'count' => count($g['items'])], array_values($groups)),
             'categories' => array_map(fn($k, $v) => ['slug' => $k, 'label' => $v], array_keys($cats), $cats),
+            'regions' => array_values(array_filter(array_map(fn($k, $v) => isset($regions[$k]) ? ['code' => $k, 'label' => "$v ({$regions[$k]})"] : null,
+                array_keys(Regions::NAMES), Regions::NAMES))),
+            'countries' => array_map(fn($k, $v) => ['code' => $k, 'region' => Regions::Region($k), 'label' => Regions::Flag($k) . " $v ({$countries[$k]})"], array_keys($names), $names),
+            'hasPlaces' => count($countries) > 0, 'checkMax' => Tv::CHECK_MAX,
             'manySources' => count($groups) > 1, 'total' => $total, 'count' => self::Plural($total, 'stream', 'streams'), 'max' => Tv::LIVE_ADD_MAX];
     }
 

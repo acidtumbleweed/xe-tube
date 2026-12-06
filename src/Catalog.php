@@ -332,6 +332,7 @@ final class Catalog
             'season' => isset($r['season']) ? (int)$r['season'] : null,
             'episode' => isset($r['episode']) ? (int)$r['episode'] : null,
             'epTitle' => (string)($r['ep_title'] ?? ''),
+            'extId' => (string)($r['ext_id'] ?? ''),
         ];
     }
 }

@@ -72,9 +72,19 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   pooled, an emptied pool deleted; `Placement()` reads it back.
 - **Back** (tube.js `goBack`/`trail`): the top bar's ←, `[data-back]` anywhere (player messages, failed pages), Esc,
   Backspace (the TV keeps it for the last channel: its handler calls preventDefault first), BrowserBack, mouse button 4.
+  List pages (`KEEP_PAGES`) are kept as left (`keepPage`: their nodes, scroll and focus, ≤ `KEEP_MAX`) and put back on a
+  step back (`restorePage`); a visit anew draws fresh. Players, the guide and editors are never kept: wire list pages
+  with handlers that survive being detached (delegation on `main`, or properties on their own elements).
 - **iptv-org** (community streams of unknown rights) is never in the lineup: only behind setting `iptv_org` (default
   off; Settings → Community live TV), its playlists (`Lineup::IPTV_ORG` categories → ours, or a country code) added by
-  `Sources::AddIptvOrg` as ordinary m3u sources, with the rights caveat shown wherever it's offered.
+  `Sources::AddIptvOrg` as ordinary m3u sources, with the rights caveat shown wherever it's offered. Entries carry
+  `play.country` (tvg-country, the tvg-id's ".xx@", or a country playlist's; `Regions::Code`: uk = gb) and
+  `play.geo`/`play.part` (its "[Geo-blocked]"/"[Not 24/7]", taken off the name). The picker filters by `Regions`
+  region/country/status; **Check shown streams** = POST /api/tv/live/check (`Tv::CheckStreams`, ≤ `CHECK_MAX` a request
+  through `Http::Probe` (reads only the start), `Judge`: 401/403/451 blocked, a stream online, else offline; table
+  `stream_checks` by URL, shown `CHECK_FRESH`, stamped with the Tv's clock). Playlist stream tiles get a **Guide** box
+  (`Views::Cards` → `Tv::LiveOnGuide`, one query per page; POST /api/tv/live/guide = `Tv::LiveGuide`: on = switch on or
+  `AddLive`, off = `Remove`).
 - **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
   episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when
   episodic or ≥2 videos with different own titles; bump `Shows::VERSION` when the rules change: all re-tagged on start).

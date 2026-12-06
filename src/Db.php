@@ -27,7 +27,7 @@ namespace XeTube;
  */
 final class Db
 {
-    public const VERSION = 5;
+    public const VERSION = 6;
     private \SQLite3 $db;
 
     public function __construct(string $file)
@@ -159,6 +159,16 @@ final class Db
             $this->db->exec(<<<SQL
                 ALTER TABLE channels ADD COLUMN builtin TEXT;
                 CREATE UNIQUE INDEX IF NOT EXISTS channels_builtin ON channels (builtin);
+                SQL);
+        if ($have < 6)
+            // Whether a live stream answered when it was last checked from here (`Tv::CheckStreams`), by its address, so
+            // a playlist read again keeps what's known.
+            $this->db->exec(<<<SQL
+                CREATE TABLE IF NOT EXISTS stream_checks (
+                    url TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    checked_at INTEGER NOT NULL
+                );
                 SQL);
         $this->db->exec('PRAGMA user_version = ' . self::VERSION);
         $this->db->exec('COMMIT');

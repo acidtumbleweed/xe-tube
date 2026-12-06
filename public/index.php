@@ -17,7 +17,7 @@
  *        /api/youtube/subscribe {channel, name, category, tv: own|pool:<id>|new:<name>|off}, /api/youtube/place {source, tv},
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
- *   POST /api/tv/channels/arrange {by: category|kind|name}, /api/tv/channels/live {items: [item ids]} (playlist streams as channels), /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
+ *   POST /api/tv/channels/arrange {by: category|kind|name}, /api/tv/channels/live {items: [item ids]} (playlist streams as channels), /api/tv/live/check {items} (does each stream play from here: id => online|blocked|offline), /api/tv/live/guide {item, on} (a playlist stream's guide box), /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
  *        enabled?, sources?, categories?, words?, order?}, /api/tv/channels/{id}/remove, /api/tv/rebuild
  *   GET  /api/assistant (can xe-agent be used); POST /api/assistant {prompt, history} (src/Assistant.php: a reply and
  *        proposed changes), /api/assistant/apply {action} (one proposal, checked again and carried out)
@@ -235,6 +235,10 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
                 json_out(['settings' => $out]);
             case $path === '/api/tv/channels/live':
                 json_out(['added' => $tv()->AddLive((array)($b['items'] ?? []))]);
+            case $path === '/api/tv/live/guide':
+                json_out($tv()->LiveGuide((int)($b['item'] ?? 0), (bool)($b['on'] ?? true)));
+            case $path === '/api/tv/live/check':
+                json_out(['status' => $tv()->CheckStreams((array)($b['items'] ?? []))]);
             case $path === '/api/tv/channels/add':
                 json_out(['channel' => $tv()->Create($b)]);
             case ($id = $route('~^/api/tv/channels/(\d+)$~')) !== null:

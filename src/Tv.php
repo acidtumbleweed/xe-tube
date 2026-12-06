@@ -39,6 +39,11 @@ final class Tv
      * none: the person picks which on the channels page (`LiveChoices`, `AddLive`).
      */
     public const LIVE_AUTO = 40;
+    /** Streams checked in one request (the page asks a few requests at a time). */
+    public const CHECK_MAX = 8;
+    /** A check is shown for this long. */
+    public const CHECK_FRESH = 86400;
+    public const STATUS = ['online' => 'Plays here', 'blocked' => 'Blocked here', 'offline' => 'Off the air'];
     /** Streams added as channels in one go. */
     public const LIVE_ADD_MAX = 500;
     public const MAX_WORDS = 8;
@@ -234,13 +239,56 @@ final class Tv
     public function LiveChoices(): array
     {
         $out = [];
-        foreach ($this->db->All('SELECT i.id, i.title, i.category, i.thumb, i.ext_id, s.id AS sid, s.name AS source_name ' . Catalog::FROM
+        foreach ($this->db->All('SELECT i.id, i.title, i.category, i.thumb, i.ext_id, i.play, s.id AS sid, s.name AS source_name, sc.status, sc.checked_at ' . Catalog::FROM
+            . " LEFT JOIN stream_checks sc ON sc.url = json_extract(i.play, '$.url') AND sc.checked_at > ?"
             . ' WHERE ' . Catalog::Filter($this->adult) . " AND s.kind = 'm3u' AND i.type = 'live'
             AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.source_id = s.id AND c.kind = 'live' AND json_extract(c.rules, '$.ext') = i.ext_id)
-            ORDER BY s.name COLLATE NOCASE, i.category, i.title COLLATE NOCASE") as $r)
+            ORDER BY s.name COLLATE NOCASE, i.category, i.title COLLATE NOCASE", [$this->now - self::CHECK_FRESH]) as $r)
+        {
+            $play = json_decode($r['play'], true) ?: [];
+            $country = (string)($play['country'] ?? '');
             $out[] = ['id' => (int)$r['id'], 'title' => $r['title'], 'category' => $r['category'], 'source' => $r['source_name'],
-                'sourceId' => (int)$r['sid'], 'thumb' => $r['thumb']];
+                'sourceId' => (int)$r['sid'], 'thumb' => $r['thumb'], 'country' => $country, 'region' => $country !== '' ? Regions::Region($country) : '',
+                'geo' => !empty($play['geo']), 'part' => !empty($play['part']), 'status' => (string)($r['status'] ?? '')];
+        }
         return $out;
+    }
+
+    /**
+     * Asks each stream whether it plays from here (at most `CHECK_MAX`): online (it answered with a stream), blocked
+     * (refused: kept to its own country, or a login) or offline (no answer, gone). Kept by address. Returns id => status.
+     */
+    public function CheckStreams(array $itemIds): array
+    {
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $itemIds), fn($v) => $v > 0))), 0, self::CHECK_MAX);
+        if (!$ids)
+            return [];
+        $out = [];
+        foreach ($this->db->All("SELECT id, play FROM items WHERE type = 'live' AND id IN (" . implode(',', $ids) . ')') as $r)
+        {
+            $url = (string)((json_decode($r['play'], true) ?: [])['url'] ?? '');
+            if ($url === '')
+                continue;
+            $status = self::Judge(Http::Probe($url));
+            $this->db->Exec('INSERT INTO stream_checks (url, status, checked_at) VALUES (?, ?, ?) ON CONFLICT (url) DO UPDATE SET status = excluded.status, checked_at = excluded.checked_at',
+                [$url, $status, $this->now]);
+            $out[(int)$r['id']] = $status;
+        }
+        return $out;
+    }
+
+    /** What a stream's first answer says: a playlist, video data, or a refusal. */
+    public static function Judge(array $r): string
+    {
+        $status = (int)$r['status'];
+        if (in_array($status, [401, 403, 451], true))
+            return 'blocked';
+        if ($status < 200 || $status >= 300)
+            return 'offline';
+        $b = ltrim((string)$r['body']);
+        if ($b === '' || preg_match('~^<(!doctype|html|\?xml(?!.*MPD))~i', substr($b, 0, 200)))
+            return 'offline';
+        return 'online';
     }
 
     /** Puts playlist streams on the TV, each its own channel after the last (by category, then name). Returns how many. */
@@ -275,6 +323,48 @@ final class Tv
             }
         });
         return $n;
+    }
+
+    /**
+     * Whether playlist streams are on the guide: "<sourceId>|<extId>" => channel number (0 = a channel that's off),
+     * for the given sources only.
+     */
+    public function LiveOnGuide(array $sourceIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $sourceIds), fn($v) => $v > 0)));
+        if (!$ids)
+            return [];
+        $out = [];
+        foreach ($this->db->All("SELECT source_id, json_extract(rules, '$.ext') AS ext, enabled, number FROM channels WHERE kind = 'live' AND source_id IN (" . implode(',', $ids) . ')') as $r)
+            $out[$r['source_id'] . '|' . $r['ext']] = (int)$r['enabled'] ? (int)$r['number'] : 0;
+        return $out;
+    }
+
+    /**
+     * Puts one playlist stream on the guide or takes it off (the box on its tile): on = its channel switched on, or a new
+     * one after the last number; off = `Remove` (one the person added goes, an automatic one is switched off).
+     * Returns {on, number}.
+     */
+    public function LiveGuide(int $itemId, bool $on): array
+    {
+        $it = $this->db->One("SELECT i.id, i.ext_id, i.source_id FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ? AND i.type = 'live' AND s.kind = 'm3u'", [$itemId])
+            ?? throw new SourceError('That isn\'t a stream from a playlist.');
+        $find = fn() => $this->db->One("SELECT id, enabled, number FROM channels WHERE source_id = ? AND kind = 'live' AND json_extract(rules, '$.ext') = ?", [(int)$it['source_id'], $it['ext_id']]);
+        $c = $find();
+        if (!$on)
+        {
+            if ($c !== null)
+                $this->Remove((int)$c['id']);
+            return ['on' => false, 'number' => null];
+        }
+        if ($c === null)
+        {
+            if ($this->AddLive([$itemId]) === 0)
+                throw new SourceError('That stream can\'t go on the TV.');
+        }
+        elseif (!(int)$c['enabled'])
+            $this->db->Exec('UPDATE channels SET enabled = 1 WHERE id = ?', [(int)$c['id']]);
+        return ['on' => true, 'number' => (int)$find()['number']];
     }
 
     public const ARRANGE = [

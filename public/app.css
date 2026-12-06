@@ -774,6 +774,15 @@ a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 
 .live-logo img { max-width: 28px; max-height: 28px; object-fit: contain; }
 .live-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-opt .small { grid-column: 3; }
+.live-tags { grid-column: 3; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.live-tags .small { grid-column: auto; }
+.live-tag { font-size: .75rem; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.18)); white-space: nowrap; }
+.live-tag.warn { border-color: #c98a1b; color: #e7b04b; }
+.live-tag.status:empty { display: none; }
+.live-tag[data-lp-state="online"] { border-color: #2e9d5b; color: #5fd38f; }
+.live-tag[data-lp-state="blocked"] { border-color: #c98a1b; color: #e7b04b; }
+.live-tag[data-lp-state="offline"] { border-color: #b3443c; color: #f07a70; }
+.live-tag[data-lp-state="checking"] { opacity: .7; }
 .dialog footer .grow { flex: 1; }
 .iptv-country { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 .iptv-country input { width: 5em; text-transform: lowercase; }
@@ -800,3 +809,16 @@ a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 
 /* Back: the top bar's (hidden on Home with nowhere to go back to) and a failed player's */
 .top .back-btn { font-size: 20px; margin-right: 4px; }
 .ph-acts { display: inline-flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+
+/* The guide box on a playlist stream's tile: on = it's a channel. Top right, over the picture. */
+.guide-box { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 5px;
+    border-radius: 6px; background: rgb(4 7 13 / .82); color: var(--text); font-size: 12px; cursor: pointer; z-index: 2;
+    border: 1px solid rgb(255 255 255 / .25); }
+.guide-box i { width: 15px; height: 15px; border-radius: 4px; border: 2px solid rgb(255 255 255 / .8); display: grid; place-items: center;
+    font-style: normal; font-size: 11px; line-height: 1; }
+.guide-box.on { background: var(--sel-2); border-color: var(--sel); }
+.guide-box.on i { background: #fff; color: var(--sel-2); border-color: #fff; }
+.guide-box.on i::before { content: "✓"; font-weight: 800; }
+.guide-box:hover { border-color: #fff; }
+.guide-box:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.guide-box.busy { opacity: .6; pointer-events: none; }

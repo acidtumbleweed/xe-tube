@@ -55,7 +55,9 @@ to change. A channel is in one pool at a time; a pool left with nothing goes.
 ## Getting around
 
 **← Back** (top left, and on anything that won't play) returns to where you were, as do **Esc**, **Backspace** (on the
-TV it's the last channel), a remote's or mouse's back button, and Alt+←.
+TV it's the last channel), a remote's or mouse's back button, and Alt+←. Going back to a list (a source, a category,
+search, Browse, Live, shows) puts you right where you were: the pages you'd loaded with **Show more**, how far down, and
+the tile you were on.
 
 ## Classic TV
 
@@ -99,6 +101,15 @@ world. It isn't part of xe-tube's lineup: nobody checks whether each stream may 
 play in their own country. **Settings → Community live TV** turns it on (off by default); then **Sources → Community live
 TV** adds its playlists by category (News, Sports, Kids…, put in our matching category) or by country (two letters),
 one click each, and you pick the streams you want with **Add live streams**. Watch what you have the right to.
+
+Sifting a big list: **Add live streams** filters by **region** and **country** (from each stream's entry, flag shown), by
+category, playlist and name, and by **status**. Each stream shows what its list says (**Geo-blocked**, **Not 24/7**), and
+**Check shown streams** asks every stream on show whether it answers from your computer, a few at a time: **Plays here**,
+**Blocked here** (refused: kept to its country, or a login) or **Off the air**. Checks are kept for a day, by address,
+so reading the list again keeps them; **Hide blocked and off-air** and **Only ones that played here** use them.
+
+Going through a playlist's page instead (Browse, or its source page): every stream has a **Guide** box on its tile. Tick
+it and it's a channel after your last one; untick it and it's gone. Space or Enter ticks it from the keys.
 
 ## Shows
 
