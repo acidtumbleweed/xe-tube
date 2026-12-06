@@ -49,6 +49,7 @@ final class Views
             'guide' => $this->Render('view/guide', $this->Guide(isset($q['from']) && $q['from'] !== '' ? (int)$q['from'] : null)),
             'tv' => $this->Render('view/tv', $this->Tune((int)$arg)),
             'channels' => $this->Render('view/channels', $this->Channels()),
+            'live-pick' => $this->Render('view/live-pick', $this->LivePick()),
             'channel-form' => $this->Render('view/channel-form', $this->ChannelForm($arg === '' ? null : (int)$arg)),
             'sources' => $this->Render('view/sources', $this->SourcesPage()),
             'source-row' => $this->Render('view/source-row', ['s' => $this->SourceRow($this->sources->Get((int)$arg) ?? throw new SourceError('There\'s no such source.'), $this->SourceCategories())]),
@@ -584,8 +585,33 @@ final class Views
             'kindLabel' => $c['kind'] === 'mix' ? ($c['madeBy'] === 'agent' ? 'Mix (assistant)' : 'Mix') : ($c['kind'] === 'live' ? 'Live stream' : 'Source'),
             'about' => $c['kind'] === 'mix' ? $this->MixSummary($c['rules'], $names) : (string)($c['source'] ?? ''),
             'mix' => $c['kind'] === 'mix',
+            'removable' => $c['kind'] === 'mix' || ($c['kind'] === 'live' && $c['madeBy'] === 'person'),
         ], $tv->All());
-        return ['channels' => $rows, 'count' => self::Plural(count($rows), 'channel', 'channels')];
+        $waiting = count($tv->LiveChoices());
+        return ['channels' => $rows, 'count' => self::Plural(count($rows), 'channel', 'channels'),
+            'arrange' => array_map(fn($k, $v) => ['value' => $k, 'label' => $v], array_keys(Tv::ARRANGE), Tv::ARRANGE),
+            'liveWaiting' => $waiting, 'liveLabel' => $waiting ? self::Plural($waiting, 'stream', 'streams') . ' not on the TV' : ''];
+    }
+
+    /** Playlist streams to put on the TV: grouped by source, filtered in the page. */
+    private function LivePick(): array
+    {
+        $tv = ($this->tv)();
+        $tv->Sync();
+        $groups = [];
+        $cats = [];
+        foreach ($tv->LiveChoices() as $c)
+        {
+            $groups[$c['sourceId']]['name'] = $c['source'];
+            $groups[$c['sourceId']]['id'] = $c['sourceId'];
+            $groups[$c['sourceId']]['items'][] = $c + ['label' => Categories::Label($c['category']), 'text' => mb_strtolower($c['title'] . ' ' . Categories::Label($c['category']))];
+            $cats[$c['category']] = Categories::Label($c['category']);
+        }
+        asort($cats);
+        $total = array_sum(array_map(fn($g) => count($g['items']), $groups));
+        return ['groups' => array_values($groups), 'sources' => array_map(fn($g) => ['id' => $g['id'], 'name' => $g['name'], 'count' => count($g['items'])], array_values($groups)),
+            'categories' => array_map(fn($k, $v) => ['slug' => $k, 'label' => $v], array_keys($cats), $cats),
+            'manySources' => count($groups) > 1, 'total' => $total, 'count' => self::Plural($total, 'stream', 'streams'), 'max' => Tv::LIVE_ADD_MAX];
     }
 
     private function MixSummary(array $r, array $names): string
@@ -649,6 +675,7 @@ final class Views
             'adult' => $adult,
             'more' => array_map(fn($c, $list) => ['icon' => Categories::Icon($c), 'label' => Categories::Label($c), 'items' => $list],
                 array_keys($m = $this->sources->MoreOffered()), $m),
+            'iptv' => $this->settings->IptvOrg() ? $this->sources->IptvOrgOffered() : [],
         ];
     }
 

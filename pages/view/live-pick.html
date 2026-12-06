@@ -1,0 +1,27 @@
+<div data-live-pick>
+    <h2>Put streams on the TV</h2>
+    <if cond="{total}">
+        <p class="muted small">{count} from your playlists aren't channels yet. Tick the ones you want; each becomes a channel after
+            your last one. Many community lists have streams that are off the air or only play in their own country.</p>
+        <div class="toolbar live-tools">
+            <input type="search" placeholder="Search names" data-lp-q>
+            <select data-lp-cat><option value="">Every category</option><foreach collection="{categories}" as="c"><x-option value="{c[slug]}" label="{c[label]}" /></foreach></select>
+            <if cond="{manySources}"><select data-lp-source><option value="">Every playlist</option><foreach collection="{sources}" as="x"><x-option value="{x[id]}" label="{x[name]} ({x[count]})" /></foreach></select></if>
+            <button type="button" class="btn small" data-lp-all>Tick all shown</button>
+            <button type="button" class="btn small" data-lp-none>Untick all</button>
+        </div>
+        <div class="live-list" data-lp-list>
+            <foreach collection="{groups}" as="g"><foreach collection="{g[items]}" as="i">
+                <label class="live-opt" data-text="{i[text]}" data-cat="{i[category]}" data-source="{i[sourceId]}">
+                    <input type="checkbox" value="{i[id]}">
+                    <span class="live-logo"><if cond="{i[thumb]}"><img src="{i[thumb]}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></if></span>
+                    <span class="live-name">{i[title]}</span><span class="muted small">{i[label]}</span>
+                </label>
+            </foreach></foreach>
+        </div>
+        <p class="muted small" data-lp-none-shown hidden>Nothing matches.</p>
+    <else />
+        <p class="muted">Every stream from your playlists is a channel already. Add an M3U playlist in Sources to get more.</p>
+    </if>
+    <footer><span class="muted small grow" data-lp-count>Max {max} at a time.</span><button type="button" class="btn" data-no>Close</button><if cond="{total}"><button type="button" class="btn accent" data-yes disabled>Add channels</button></if></footer>
+</div>

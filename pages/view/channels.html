@@ -1,8 +1,12 @@
 <div class="page narrow">
     <page-head><h1>Channels</h1><span class="muted">{count}</span><span class="grow"></span>
+        <if cond="{liveWaiting}"><button type="button" class="btn" data-live title="Pick streams from your playlists to put on the TV">Add live streams</button></if>
         <button type="button" class="btn accent" data-new>New channel</button><a class="btn" href="#/tv">Guide</a></page-head>
     <p class="muted small">Every source is a channel. A channel of your own mixes sources, categories or words. Change a number and the
-        channel that had it takes the old one.</p>
+        channel that had it takes the old one.<if cond="{liveWaiting}"> Big playlists don't fill the guide by themselves: {liveLabel}, add the ones you want with <b>Add live streams</b>.</if></p>
+    <div class="toolbar arrange"><span class="muted small">Sort every channel</span>
+        <select data-arrange><foreach collection="{arrange}" as="o"><x-option value="{o[value]}" label="{o[label]}" /></foreach></select>
+        <button type="button" class="btn small" data-arrange-go>Renumber</button></div>
     <div class="table-wrap"><table class="list">
         <thead><tr><th class="num-col">No.</th><th>Name</th><th>Kind</th><th>On the TV</th><th></th></tr></thead>
         <tbody><foreach collection="{channels}" as="c"><channel-row c="{c}" /></foreach></tbody>

@@ -133,4 +133,20 @@ final class Lineup
         'yt-verge' => ['youtube', 'The Verge', ['channel' => 'UCddiUEpeqJcYeBxX1IVBKvQ'], 'tech'],
         'yt-gamespot' => ['youtube', 'GameSpot', ['channel' => 'UCbu2SsF-Or3Rsn3NxqODImw'], 'tech'],
     ];
+
+    /**
+     * iptv-org (github.com/iptv-org/iptv): a community index of publicly listed live streams, offered only while setting
+     * `iptv_org` is on (off by default) and never in the default lineup: the rights to each stream aren't known. Its
+     * category playlists: slug => [label, our category ('' = sort each)]. Its adult streams are in other files, never these.
+     */
+    public const IPTV_ORG_URL = 'https://iptv-org.github.io/iptv/';
+    public const IPTV_ORG = [
+        'news' => ['News', 'news'], 'sports' => ['Sports', 'sports'], 'movies' => ['Movies', 'movies'], 'series' => ['Series', 'classic-tv'],
+        'classic' => ['Classic', 'classic-tv'], 'comedy' => ['Comedy', 'comedy'], 'kids' => ['Kids', 'kids'], 'family' => ['Family', 'kids'],
+        'animation' => ['Animation', 'animation'], 'documentary' => ['Documentary', 'documentaries'], 'science' => ['Science', 'science'],
+        'education' => ['Education', 'science'], 'culture' => ['Culture', 'history'], 'cooking' => ['Cooking', 'food'],
+        'lifestyle' => ['Lifestyle', 'home'], 'travel' => ['Travel', 'travel'], 'outdoor' => ['Outdoor', 'travel'], 'music' => ['Music', 'music'],
+        'business' => ['Business', 'business'], 'weather' => ['Weather', 'news'], 'religious' => ['Religious', 'faith'],
+        'entertainment' => ['Entertainment', ''], 'general' => ['General', ''],
+    ];
 }

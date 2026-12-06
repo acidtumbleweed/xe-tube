@@ -21,6 +21,12 @@ final class Settings
     }
 
     /** Whether show pages ask TVmaze for seasons and episodes (only a show's name is sent). On unless turned off. */
+    /** Whether Sources offers iptv-org's community playlists (`Lineup::IPTV_ORG`); off until the person turns it on. */
+    public function IptvOrg(): bool
+    {
+        return (bool)$this->db->Setting('iptv_org', false);
+    }
+
     public function TvMaze(): bool
     {
         return (bool)$this->db->Setting('tvmaze', true);
@@ -47,6 +53,7 @@ final class Settings
             'tvAdsChoices' => Tv::ADS,
             'tvMode' => (string)$this->db->Setting('tv_mode', 'absorb'),
             'tvmaze' => $this->TvMaze(),
+            'iptv_org' => $this->IptvOrg(),
         ];
     }
 
@@ -87,6 +94,8 @@ final class Settings
                 throw new SourceError('Pick from the list.');
             $this->db->SetSetting('tv_mode', $f['tv_mode']);
         }
+        if (array_key_exists('iptv_org', $f))
+            $this->db->SetSetting('iptv_org', (bool)$f['iptv_org']);
         if (array_key_exists('tvmaze', $f))
             $this->db->SetSetting('tvmaze', (bool)$f['tvmaze']);
         if (array_key_exists('onboarded', $f))

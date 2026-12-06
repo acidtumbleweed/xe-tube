@@ -34,7 +34,13 @@ final class Tv
     public const MAX_LENGTH = 4 * 3600;
     public const GUESS = 1200;
     public const FIRST = 2;
-    public const LIVE_PER_SOURCE = 200;
+    /**
+     * A playlist with up to this many streams gets a channel for each by itself; a bigger one (iptv-org's thousands) gets
+     * none: the person picks which on the channels page (`LiveChoices`, `AddLive`).
+     */
+    public const LIVE_AUTO = 40;
+    /** Streams added as channels in one go. */
+    public const LIVE_ADD_MAX = 500;
     public const MAX_WORDS = 8;
     /** A source with this many videos YouTube refused here and none that ever played: its videos stay off the TV. */
     public const REFUSED_SOURCE = 3;
@@ -67,7 +73,13 @@ final class Tv
             $cat = $s['category'] !== '' ? $s['category'] : 'more';
             if ($s['kind'] === 'm3u')
             {
-                foreach ($this->db->All("SELECT ext_id, title, category FROM items WHERE source_id = ? AND type = 'live' ORDER BY ord LIMIT " . self::LIVE_PER_SOURCE, [$s['id']]) as $it)
+                if ((int)$this->db->Value("SELECT COUNT(*) FROM items WHERE source_id = ? AND type = 'live'", [$s['id']]) > self::LIVE_AUTO)
+                {
+                    // Too many to put them all on: the ones put on by themselves go, the picked ones stay.
+                    $this->db->Exec("DELETE FROM channels WHERE source_id = ? AND kind = 'live' AND made_by = 'auto'", [$s['id']]);
+                    continue;
+                }
+                foreach ($this->db->All("SELECT ext_id, title, category FROM items WHERE source_id = ? AND type = 'live' ORDER BY ord", [$s['id']]) as $it)
                     if (!isset($have[$s['id'] . ':' . $it['ext_id']]))
                         $new[] = [$order[$it['category']] ?? 99, $it['title'], 'live', (int)$s['id'], ['ext' => $it['ext_id']]];
             }
@@ -192,11 +204,106 @@ final class Tv
         return $this->Get($id);
     }
 
-    /** A mix goes; a source's own channel is only taken off the TV (it would come back otherwise). */
+    /**
+     * The streams of playlists that can become channels: [{id, title, category, source, sourceId, thumb}] by category and
+     * name, adult ones only when adult is on, none that's a channel already.
+     */
+    public function LiveChoices(): array
+    {
+        $out = [];
+        foreach ($this->db->All('SELECT i.id, i.title, i.category, i.thumb, i.ext_id, s.id AS sid, s.name AS source_name ' . Catalog::FROM
+            . ' WHERE ' . Catalog::Filter($this->adult) . " AND s.kind = 'm3u' AND i.type = 'live'
+            AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.source_id = s.id AND c.kind = 'live' AND json_extract(c.rules, '$.ext') = i.ext_id)
+            ORDER BY s.name COLLATE NOCASE, i.category, i.title COLLATE NOCASE") as $r)
+            $out[] = ['id' => (int)$r['id'], 'title' => $r['title'], 'category' => $r['category'], 'source' => $r['source_name'],
+                'sourceId' => (int)$r['sid'], 'thumb' => $r['thumb']];
+        return $out;
+    }
+
+    /** Puts playlist streams on the TV, each its own channel after the last (by category, then name). Returns how many. */
+    public function AddLive(array $itemIds): int
+    {
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $itemIds), fn($v) => $v > 0))), 0, self::LIVE_ADD_MAX);
+        if (!$ids)
+            throw new SourceError('Pick the streams to put on the TV.');
+        $order = array_flip(array_keys(Categories::ALL));
+        $add = [];
+        foreach (array_chunk($ids, 200) as $chunk)
+            foreach ($this->db->All('SELECT i.id, i.title, i.category, i.ext_id, i.adult, s.id AS sid, s.adult AS sadult FROM items i JOIN sources s ON s.id = i.source_id
+                WHERE i.id IN (' . implode(',', $chunk) . ") AND i.type = 'live' AND s.kind = 'm3u'") as $r)
+            {
+                if (!$this->adult && ((int)$r['adult'] || (int)$r['sadult'] || $r['category'] === Categories::ADULT))
+                    continue;
+                $add[] = [$order[$r['category']] ?? 99, $r['title'], (int)$r['sid'], $r['ext_id']];
+            }
+        usort($add, fn($a, $b) => [$a[0], mb_strtolower($a[1])] <=> [$b[0], mb_strtolower($b[1])]);
+        $n = 0;
+        $this->db->Write(function (Db $db) use ($add, &$n) {
+            $number = max(self::FIRST - 1, (int)$db->Value('SELECT MAX(number) FROM channels'));
+            foreach ($add as [, $title, $sid, $ext])
+            {
+                if ($db->Value("SELECT id FROM channels WHERE source_id = ? AND kind = 'live' AND json_extract(rules, '$.ext') = ?", [$sid, $ext]) !== null)
+                    continue;
+                if (++$number > 9999)
+                    throw new SourceError('Channel numbers go up to 9999.');
+                $db->Exec('INSERT INTO channels (number, name, kind, source_id, rules, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    [$number, mb_substr($title, 0, 120), 'live', $sid, json_encode(['ext' => $ext], JSON_UNESCAPED_SLASHES), 'person', $this->now]);
+                $n++;
+            }
+        });
+        return $n;
+    }
+
+    public const ARRANGE = [
+        'category' => 'By category, then sources, mixes and live streams',
+        'kind' => 'Sources, then mixes, then live streams (each by category)',
+        'name' => 'By name',
+    ];
+
+    /**
+     * Numbers every channel again from `FIRST`, in one go: by category (a live stream by its own entry's), kind or name;
+     * channels that are off go last. Returns how many.
+     */
+    public function Arrange(string $by): int
+    {
+        if (!isset(self::ARRANGE[$by]))
+            throw new SourceError('Sort channels by category, kind or name.');
+        $order = array_flip(array_keys(Categories::ALL));
+        $kinds = ['source' => 0, 'mix' => 1, 'live' => 2];
+        $rows = [];
+        foreach ($this->db->All("SELECT c.id, c.name, c.kind, c.enabled, c.rules, s.category AS scat, s.enabled AS senabled,
+                (SELECT i.category FROM items i WHERE i.source_id = c.source_id AND i.ext_id = json_extract(c.rules, '$.ext')) AS icat
+            FROM channels c LEFT JOIN sources s ON s.id = c.source_id") as $c)
+        {
+            $cat = match ($c['kind']) {
+                'live' => (string)($c['icat'] ?: $c['scat']),
+                'mix' => (string)(((json_decode($c['rules'], true) ?: [])['categories'] ?? [])[0] ?? ''),
+                default => (string)$c['scat'],
+            };
+            $catKey = $order[$cat !== '' ? $cat : 'more'] ?? 99;
+            $kind = $kinds[$c['kind']] ?? 3;
+            $name = mb_strtolower($c['name']);
+            $off = !(int)$c['enabled'] || ($c['senabled'] !== null && !(int)$c['senabled']) ? 1 : 0;
+            $rows[] = [(int)$c['id'], match ($by) {
+                'category' => [$off, $catKey, $kind, $name],
+                'kind' => [$off, $kind, $catKey, $name],
+                default => [$off, $name],
+            }];
+        }
+        usort($rows, fn($a, $b) => $a[1] <=> $b[1]);
+        $this->db->Write(function (Db $db) use ($rows) {
+            $db->Exec('UPDATE channels SET number = -id');
+            foreach ($rows as $i => [$id])
+                $db->Exec('UPDATE channels SET number = ? WHERE id = ?', [self::FIRST + $i, $id]);
+        });
+        return count($rows);
+    }
+
+    /** A mix or a picked stream goes; a source's own channel is only taken off the TV (it would come back otherwise). */
     public function Remove(int $id): void
     {
         $c = $this->Get($id) ?? throw new SourceError('There\'s no such channel.');
-        if ($c['kind'] === 'mix')
+        if ($c['kind'] === 'mix' || ($c['kind'] === 'live' && $c['madeBy'] === 'person'))
             $this->db->Exec('DELETE FROM channels WHERE id = ?', [$id]);
         else
             $this->db->Exec('UPDATE channels SET enabled = 0 WHERE id = ?', [$id]);
@@ -523,17 +630,16 @@ final class Tv
     }
 
     /** channel id => the live stream it shows now (a live source's stream, an IPTV entry), as a card with its play. */
+    /** What each live channel shows now: a stream channel its entry, a source's channel its "live" item. */
     private function LiveItems(): array
     {
         $out = [];
-        foreach ($this->db->All('SELECT c.id AS channel_id, c.kind AS channel_kind, c.rules, ' . Catalog::COLS . ' FROM channels c JOIN items i ON i.source_id = c.source_id
-            JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id WHERE ' . Catalog::Filter($this->adult) . " AND i.type = 'live' AND c.kind IN ('source', 'live')") as $r)
-        {
-            $ext = (json_decode($r['rules'], true) ?: [])['ext'] ?? null;
-            if ($r['channel_kind'] === 'live' ? $r['ext_id'] !== $ext : $r['ext_id'] !== 'live')
-                continue;
+        // Matched in SQL: joining every channel to all its playlist's streams was channels × streams rows (iptv-org's
+        // lists ran the guide out of memory).
+        foreach ($this->db->All('SELECT c.id AS channel_id, ' . Catalog::COLS . " FROM channels c JOIN items i ON i.source_id = c.source_id
+            AND i.ext_id = CASE c.kind WHEN 'live' THEN json_extract(c.rules, '$.ext') ELSE 'live' END
+            JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id WHERE " . Catalog::Filter($this->adult) . " AND i.type = 'live' AND c.kind IN ('source', 'live')") as $r)
             $out[(int)$r['channel_id']] = $this->catalog->Card($r) + ['play' => json_decode($r['play'], true)];
-        }
         return $out;
     }
 

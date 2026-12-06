@@ -32,6 +32,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   YouTube error (`youTubeTalk` onError → POST /api/items/{id}/unplayable → `Tv::Unplayable`: off every schedule, the
   channel re-planned from that point); a source with `REFUSED_SOURCE` refused and none played (owners who refuse every
   app: error 152) stays off the TV. Never pretend to be another site to get round an owner's choice.
+  **Live channels**: an m3u source with ≤ `LIVE_AUTO` entries gets one auto channel each; a bigger one gets none (its
+  auto ones are removed) and the person picks with `LiveChoices`/`AddLive` (≤ `LIVE_ADD_MAX`, made_by person, after the
+  last number; Remove deletes those). `Arrange(category|kind|name)` renumbers every channel (`ARRANGE`; off ones last).
+  `LiveItems` matches a channel's stream in SQL (`json_extract(rules,'$.ext')`): never join channels × every stream in
+  PHP (a 10,000-entry playlist ran the guide out of memory).
 - **Assistant** (`Assistant`, xe-agent through lib/XeAgent.php, copied from xe-agent): one schema (every field
   required), look-ups (`READS`) run by xe-tube for up to `MAX_STEPS` rounds, changes (`CHANGES`) returned as proposals
   and re-checked by `Clean` in `Apply`. Never adult (category, flag, results) unless adult is on. A new power = an
@@ -52,6 +57,9 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   static = the `[data-static]` canvas on every tune, drawn at half the screen size (never stretched from a tiny one). Respect reduced motion.
 - **Default lineup ≤ 3 channels per category** (`Lineup::DEFAULTS`); the other checked official channels sit in
   `Lineup::MORE`, offered in Sources → More official channels and added with builtin `more:<key>` (never retired).
+- **iptv-org** (community streams of unknown rights) is never in the lineup: only behind setting `iptv_org` (default
+  off; Settings → Community live TV), its playlists (`Lineup::IPTV_ORG` categories → ours, or a country code) added by
+  `Sources::AddIptvOrg` as ordinary m3u sources, with the rights caveat shown wherever it's offered.
 - **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
   episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when
   episodic or ≥2 videos with different own titles; bump `Shows::VERSION` when the rules change: all re-tagged on start).

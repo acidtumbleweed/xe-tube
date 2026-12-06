@@ -30,6 +30,11 @@
             <if cond="{s[tvmaze]}"><button type="button" class="btn on" data-tvmaze>On</button><else /><button type="button" class="btn" data-tvmaze>Off</button></if></div>
     </section>
     <section class="panel">
+        <h2>Community live TV</h2>
+        <div class="switch-row"><div class="grow">Offer iptv-org's playlists in Sources<div class="small muted">iptv-org is a community index of thousands of publicly listed live streams. Its rights aren't checked stream by stream, so xe-tube's own lineup never includes it. On: Sources offers its playlists by category and country, and you pick the streams to put on the TV.</div></div>
+            <if cond="{s[iptv_org]}"><button type="button" class="btn on" data-iptv-org>On</button><else /><button type="button" class="btn" data-iptv-org>Off</button></if></div>
+    </section>
+    <section class="panel">
         <h2>Adult content</h2>
         <div class="switch-row"><div class="grow">Show adult content<div class="small muted">Off: sources marked 18+ and anything they or a playlist mark as adult stay hidden everywhere, and there's no Adult category. xe-tube's own lineup has none; it only comes from sources you add.</div></div>
             <if cond="{s[adult]}"><button type="button" class="btn on" data-adult>On</button><else /><button type="button" class="btn" data-adult>Off</button></if></div>

@@ -26,6 +26,17 @@
         </foreach>
     </details>
     </if>
+    <if cond="{iptv}">
+    <details class="panel more-channels iptv-org">
+        <summary><h2>Community live TV (iptv-org)</h2><span class="muted small">Publicly listed streams from around the world, by category or country.</span></summary>
+        <p class="muted small">From <a href="https://github.com/iptv-org/iptv" target="_blank" rel="noopener">iptv-org</a>, a community list. It
+            only links to streams it found public, but nobody checks whether each one may be shared: watch what you have the right to.
+            Many are off the air or only play in their own country. A playlist adds no channels by itself: pick the streams you
+            want in Channels → <b>Add live streams</b>.</p>
+        <div class="chips"><foreach collection="{iptv}" as="x"><if cond="{x[added]}"><span class="chip on">✓ {x[label]}</span><else /><button type="button" class="chip" data-iptv="{x[key]}">＋ {x[label]}</button></if></foreach></div>
+        <div class="input-row iptv-country"><input data-iptv-country maxlength="2" placeholder="us" aria-label="Country code" spellcheck="false" autocomplete="off"><button type="button" class="btn small" data-iptv-country-add>Add a country's channels</button><span class="muted small">Two letters: us, gb, ca, de, fr…</span></div>
+    </details>
+    </if>
     <div class="toolbar">
         <input type="search" placeholder="Filter sources" data-filter>
         <span class="grow"></span>

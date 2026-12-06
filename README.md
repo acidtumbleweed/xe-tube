@@ -41,7 +41,7 @@ gained and retires the ones it dropped (never one you added), and never brings b
 
 ## Classic TV
 
-**TV guide** turns everything into numbered channels: each source is one (each entry of an IPTV playlist too), and you
+**TV guide** turns everything into numbered channels: each source is one (each entry of a small IPTV playlist too), and you
 can make your own in **Channels**, mixing sources, categories and words ("westerns": Movies + *western, cowboy*). Every
 channel gets a schedule made on your computer for the next day (Settings: 6 hours to a week), topped up as it runs
 out, so tuning in starts whatever is on part-way through, like real TV. Old favourites come round again least recently
@@ -62,6 +62,25 @@ aired first; new videos premiere first.
 - Lengths come from YouTube's Videos tab, the Internet Archive's runtimes and files (Archive films play from their MP4
   on the TV, so they can start part-way), your MP4 files' headers, and anything you've played.
 - A channel that streams live shows its stream while it's on.
+
+### Live streams from big playlists
+
+A playlist of up to 40 streams puts each one on the TV by itself. A bigger one (thousands, say) adds none: it would
+bury the guide. Its streams are in Live TV and search, and **Channels → Add live streams** lists every one that isn't a
+channel yet, with a search box, a category and a playlist filter, **Tick all shown** and up to 500 at a time. A picked
+stream becomes a channel after the last one; **Remove** takes it off again.
+
+**Sort every channel** (Channels) numbers them all again in one go: **by category** (then sources, your mixes and live
+streams; the default), **by kind** (sources, then mixes, then live streams, each by category) or **by name**. Channels
+that are switched off go last.
+
+### Community live TV (iptv-org), optional
+
+[iptv-org](https://github.com/iptv-org/iptv) is a community list of publicly available live streams from around the
+world. It isn't part of xe-tube's lineup: nobody checks whether each stream may be shared, many are off the air or only
+play in their own country. **Settings → Community live TV** turns it on (off by default); then **Sources → Community live
+TV** adds its playlists by category (News, Sports, Kids…, put in our matching category) or by country (two letters),
+one click each, and you pick the streams you want with **Add live streams**. Watch what you have the right to.
 
 ## Shows
 
@@ -96,7 +115,7 @@ Sources → Add a source. Anything you have the right to watch:
 |---|---|---|
 | YouTube | a channel address, `@handle`, channel id (`UC…`) or playlist address | its newest long-form videos (Shorts only when that's all it posts); tick **Live channel** for one that streams around the clock |
 | Internet Archive | a collection (`feature_films`), its address, or a search | films and TV, most watched or newest first |
-| IPTV playlist (M3U) | the playlist's address | its channels in Live TV; groups become categories |
+| IPTV playlist (M3U) | the playlist's address | its channels in Live TV; groups become categories; up to 40 go on the TV by themselves, pick from bigger ones in Channels → Add live streams |
 | PeerTube | a site's address or a channel's (`…/c/name`), plus an optional search | that site's or channel's videos |
 | Video feed | an RSS or Atom feed with video enclosures | its episodes |
 | Folder | a folder on this computer | your video files, the folder names helping to sort them |

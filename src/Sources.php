@@ -89,6 +89,29 @@ final class Sources
         return $out;
     }
 
+    /** iptv-org's category playlists, each with whether it's on the list already: [{key, label, added}]. */
+    public function IptvOrgOffered(): array
+    {
+        $have = array_map(fn($r) => (json_decode($r['config'], true) ?: [])['url'] ?? '', $this->db->All("SELECT config FROM sources WHERE kind = 'm3u'"));
+        $out = [];
+        foreach (Lineup::IPTV_ORG as $key => [$label])
+            $out[] = ['key' => $key, 'label' => $label, 'added' => in_array(Lineup::IPTV_ORG_URL . "categories/$key.m3u", $have, true)];
+        return $out;
+    }
+
+    /** Adds one of iptv-org's playlists: a category (`Lineup::IPTV_ORG`) or a country (its two-letter code). */
+    public function AddIptvOrg(string $kind, string $code): array
+    {
+        $code = strtolower(trim($code));
+        if ($kind === 'category' && isset(Lineup::IPTV_ORG[$code]))
+            [$path, $name, $category] = ["categories/$code.m3u", 'iptv-org · ' . Lineup::IPTV_ORG[$code][0], Lineup::IPTV_ORG[$code][1]];
+        elseif ($kind === 'country' && preg_match('~^[a-z]{2}$~', $code))
+            [$path, $name, $category] = ["countries/$code.m3u", 'iptv-org · ' . strtoupper($code), ''];
+        else
+            throw new SourceError('iptv-org has no such playlist.');
+        return $this->Add('m3u', Lineup::IPTV_ORG_URL . $path, ['name' => $name, 'category' => $category]);
+    }
+
     /** Adds one of `Lineup::MORE`; it's read with the rest of what's due. */
     public function AddMore(string $key): array
     {

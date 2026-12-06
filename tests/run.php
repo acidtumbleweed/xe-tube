@@ -948,6 +948,77 @@ test('sources: start over = only the default lineup, no channels or mixes, setti
     same(count(Lineup::DEFAULTS), (int)$db->Value('SELECT COUNT(*) FROM sources'), 'the next start adds nothing more');
 });
 
+test('tv: a big playlist adds no channels by itself; picked streams do, shown live in the guide, removable', function () use (&$web) {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $big = "#EXTM3U\n";
+    for ($i = 0; $i < Tv::LIVE_AUTO + 5; $i++)
+        $big .= "#EXTINF:-1 group-title=\"" . ($i % 2 ? 'Sports' : 'News') . "\",Stream $i\nhttps://tv.example/$i.m3u8\n";
+    $big .= "#EXTINF:-1 group-title=\"XXX\",Late\nhttps://tv.example/x.m3u8\n";
+    $small = "#EXTM3U\n#EXTINF:-1 group-title=\"Music\",Radio One\nhttps://tv.example/r.m3u8\n";
+    $web = ['https://tv.example/big.m3u' => $big, 'https://tv.example/small.m3u' => $small];
+    $s = new Sources($db);
+    $bigId = $s->Add('m3u', 'https://tv.example/big.m3u')['id'];
+    $s->Refresh($bigId);
+    $s->Refresh($s->Add('m3u', 'https://tv.example/small.m3u')['id']);
+    $db->Exec("INSERT INTO channels (number, name, kind, source_id, rules, made_by, created_at) VALUES (500, 'Stream 0', 'live', ?, ?, 'auto', 0)",
+        [$bigId, json_encode(['ext' => 'https://tv.example/0.m3u8'])]);
+    $t = $tv();
+    $t->Sync();
+    same(0, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE source_id = ?", [$bigId]), 'none by itself (and the old automatic ones go)');
+    same(1, (int)$db->Value("SELECT COUNT(*) FROM channels c JOIN sources s ON s.id = c.source_id WHERE s.name LIKE '%small%' OR c.name = 'Radio One'"), 'a small one: every stream');
+    $choices = $t->LiveChoices();
+    same(Tv::LIVE_AUTO + 5, count($choices), 'every stream of the big list, none adult');
+    $pick = array_column(array_slice($choices, 0, 3), 'id');
+    same(3, $t->AddLive([...$pick, ...$pick]), 'three added, once each');
+    same(Tv::LIVE_AUTO + 2, count($t->LiveChoices()), 'no longer offered');
+    $late = (int)$db->Value("SELECT id FROM items WHERE title = 'Late'");
+    same(0, $t->AddLive([$late]), 'adult stays off while adult is off');
+    $t->Sync();
+    same(3, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE source_id = ?", [$bigId]), 'picked ones stay');
+    $g = $t->Guide();
+    $mine = array_values(array_filter($g['channels'], fn($c) => $c['sourceId'] === $bigId));
+    same(3, count($mine), 'in the guide');
+    ok(str_starts_with($mine[0]['live']['title'], 'Stream'), 'each showing its own stream');
+    same(count(array_unique(array_map(fn($c) => $c['live']['id'], $mine))), 3, 'not the same one');
+    $t->Remove($mine[0]['id']);
+    same(2, (int)$db->Value("SELECT COUNT(*) FROM channels WHERE source_id = ?", [$bigId]), 'a picked stream can be removed');
+    refused(fn() => $t->AddLive([]), 'Pick');
+});
+
+test('tv: renumber every channel by category, kind or name; off ones last', function () {
+    [$db, $ids, $tv] = tvStocked();
+    $t = $tv();
+    $t->Create(['name' => 'Aaa mix', 'categories' => ['news']]);
+    $db->Exec("UPDATE channels SET number = number + 50");
+    $db->Exec('UPDATE channels SET enabled = 0 WHERE source_id = ?', [$ids['films']]);
+    same(5, $t->Arrange('category'), 'every channel');
+    $order = fn() => array_column($db->All('SELECT name, number FROM channels ORDER BY number'), 'name');
+    same(['news', 'Aaa mix', 'cook', 'grownup', 'films'], $order(), 'category, sources before mixes, off last');
+    same(2, (int)$db->Value('SELECT MIN(number) FROM channels'), 'from 2');
+    $t->Arrange('kind');
+    same(['news', 'cook', 'grownup', 'Aaa mix', 'films'], $order(), 'sources, then mixes');
+    $t->Arrange('name');
+    same(['Aaa mix', 'cook', 'grownup', 'news', 'films'], $order(), 'names');
+    refused(fn() => $t->Arrange('colour'));
+});
+
+test('iptv-org: off by default; its category and country playlists, once each', function () use (&$web) {
+    $db = fresh();
+    $settings = new Settings($db, new Taste($db));
+    same(false, $settings->IptvOrg(), 'off until turned on');
+    $s = new Sources($db);
+    $web = ['https://iptv-org.github.io/iptv/' => "#EXTM3U\n#EXTINF:-1 group-title=\"News\",A\nhttps://tv.example/a.m3u8\n"];
+    $src = $s->AddIptvOrg('category', 'news');
+    same(['iptv-org · News', 'news', 'https://iptv-org.github.io/iptv/categories/news.m3u'], [$src['name'], $src['category'], $src['config']['url']], 'news');
+    same(true, array_column($s->IptvOrgOffered(), 'added', 'key')['news'], 'marked added');
+    refused(fn() => $s->AddIptvOrg('category', 'news'), 'already');
+    same('https://iptv-org.github.io/iptv/countries/gb.m3u', $s->AddIptvOrg('country', 'GB')['config']['url'], 'a country');
+    refused(fn() => $s->AddIptvOrg('category', 'xxx'), 'no such');
+    refused(fn() => $s->AddIptvOrg('country', '../x'), 'no such');
+    foreach (Lineup::IPTV_ORG as [, $cat])
+        ok($cat === '' || (Categories::Exists($cat) && $cat !== Categories::ADULT), "category $cat");
+});
+
 // region shows
 
 test('episodes: show names and numbers from titles; films and trailers are not shows', function () {

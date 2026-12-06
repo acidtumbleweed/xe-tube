@@ -861,6 +861,58 @@ async function channelsView() {
     try { await post(`/api/tv/channels/${r.id}/remove`); channelsView(); } catch (err) { toast(err.message, true); }
   });
   qs('[data-new]', el).onclick = () => channelForm(null).catch((err) => toast(err.message, true));
+  qs('[data-arrange-go]', el).onclick = async () => {
+    const sel = qs('[data-arrange]', el);
+    if (!await confirmBox('Renumber every channel?', `${sel.selectedOptions[0].textContent}, from channel 2; channels that are off go last. Numbers you set yourself change too.`, 'Renumber')) return;
+    try { const r = await post('/api/tv/channels/arrange', { by: sel.value }); toast(`Renumbered ${plural(r.count, 'channel', 'channels')}.`); channelsView(); }
+    catch (err) { toast(err.message, true); }
+  };
+  const live = qs('[data-live]', el);
+  if (live) live.onclick = () => livePick().catch((err) => toast(err.message, true));
+}
+
+// Streams from big playlists (iptv-org's thousands) to put on the TV: filtered here, added in one go.
+async function livePick() {
+  const box = dialog(frag(await view('/view/live-pick')), true);
+  const f = (sel) => qs(sel, box.box);
+  f('[data-no]').onclick = box.close;
+  const yes = f('[data-yes]');
+  if (!yes) return;
+  const opts = qsa('.live-opt', box.box);
+  const shown = () => opts.filter((o) => !o.hidden);
+  const count = () => {
+    const n = opts.filter((o) => o.querySelector('input').checked).length;
+    f('[data-lp-count]').textContent = n ? `${plural(n, 'stream', 'streams')} ticked` : `${plural(shown().length, 'stream', 'streams')} shown`;
+    yes.disabled = !n;
+    yes.textContent = n ? `Add ${plural(n, 'channel', 'channels')}` : 'Add channels';
+  };
+  const filter = () => {
+    const q = f('[data-lp-q]').value.trim().toLowerCase();
+    const cat = f('[data-lp-cat]').value;
+    const src = f('[data-lp-source]')?.value || '';
+    for (const o of opts)
+      o.hidden = (q && !o.dataset.text.includes(q)) || (cat && o.dataset.cat !== cat) || (src && o.dataset.source !== src);
+    f('[data-lp-none-shown]').hidden = shown().length > 0;
+    count();
+  };
+  f('[data-lp-q]').oninput = filter;
+  f('[data-lp-cat]').onchange = filter;
+  if (f('[data-lp-source]')) f('[data-lp-source]').onchange = filter;
+  f('[data-lp-list]').onchange = count;
+  f('[data-lp-all]').onclick = () => { shown().slice(0, 500).forEach((o) => { o.querySelector('input').checked = true; }); count(); };
+  f('[data-lp-none]').onclick = () => { opts.forEach((o) => { o.querySelector('input').checked = false; }); count(); };
+  yes.onclick = async () => {
+    const items = opts.filter((o) => o.querySelector('input').checked).map((o) => Number(o.querySelector('input').value));
+    yes.disabled = true;
+    try {
+      const r = await post('/api/tv/channels/live', { items });
+      box.close();
+      toast(`Added ${plural(r.added, 'channel', 'channels')}. They're in the guide.`);
+      channelsView();
+    } catch (err) { toast(err.message, true); yes.disabled = false; }
+  };
+  count();
+  f('[data-lp-q]').focus();
 }
 
 async function channelForm(id) {
@@ -982,6 +1034,19 @@ async function sourcesView() {
       refreshDue();
     } catch (err) { toast(err.message, true); }
   };
+  const iptvAdd = async (kind, code, b) => {
+    if (b) b.disabled = true;
+    toast('Reading iptv-org\'s playlist…');
+    try {
+      const r = await post('/api/sources/iptv-org', { kind, code });
+      toast(r.source.error ? `Added ${r.source.name}, but: ${r.source.error}` : `Added ${r.source.name}: ${plural(r.source.items, 'stream', 'streams')}. Pick them in Channels → Add live streams.`, !!r.source.error);
+      await sourcesView();
+      qs('.iptv-org', main)?.setAttribute('open', '');
+    } catch (err) { toast(err.message, true); if (b) b.disabled = false; }
+  };
+  qsa('[data-iptv]', el).forEach((b) => b.onclick = () => iptvAdd('category', b.dataset.iptv, b));
+  const country = qs('[data-iptv-country-add]', el);
+  if (country) country.onclick = () => iptvAdd('country', qs('[data-iptv-country]', el).value, country);
   qs('[data-refresh-all]', el).onclick = () => refreshDue(true);
   qsa('[data-more-add]', el).forEach((b) => b.onclick = async () => {
     b.disabled = true;
@@ -1031,6 +1096,10 @@ async function settingsView() {
     }
     if (!await ageBox()) return;
     if (await save({ adult: true, confirm_age: true }, 'Adult content is shown.')) { settingsView(); }
+  };
+  qs('[data-iptv-org]', el).onclick = async (e) => {
+    const on = !e.currentTarget.classList.contains('on');
+    if (await save({ iptv_org: on }, on ? 'Sources offers iptv-org\'s playlists.' : 'iptv-org is no longer offered. Playlists you added stay.')) settingsView();
   };
   qs('[data-tvmaze]', el).onclick = async (e) => {
     const on = !e.currentTarget.classList.contains('on');

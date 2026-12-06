@@ -13,10 +13,10 @@
  *        /api/channel/{id}?page= (a source's own page), /api/sources, /api/due, /api/settings
  *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?},
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
- *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/start-over, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
+ *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/start-over, /api/sources/iptv-org {kind: category|country, code}, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
- *   POST /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
+ *   POST /api/tv/channels/arrange {by: category|kind|name}, /api/tv/channels/live {items: [item ids]} (playlist streams as channels), /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
  *        enabled?, sources?, categories?, words?, order?}, /api/tv/channels/{id}/remove, /api/tv/rebuild
  *   GET  /api/assistant (can xe-agent be used); POST /api/assistant {prompt, history} (src/Assistant.php: a reply and
  *        proposed changes), /api/assistant/apply {action} (one proposal, checked again and carried out)
@@ -183,6 +183,14 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
             case ($key = $route('~^/api/sources/more/([a-z0-9\-]+)$~')) !== null:
                 $s = $sources->AddMore($key);
                 json_out(['source' => $sources->Refresh($s['id'])]);
+            case $path === '/api/sources/iptv-org':
+                if (!$settings->IptvOrg())
+                    throw new SourceError('Turn on community live TV in Settings first.');
+                $s = $sources->AddIptvOrg((string)($b['kind'] ?? ''), (string)($b['code'] ?? ''));
+                session_write_close();
+                json_out(['source' => $sources->Refresh($s['id'])]);
+            case $path === '/api/tv/channels/arrange':
+                json_out(['count' => $tv()->Arrange((string)($b['by'] ?? ''))]);
             case $path === '/api/sources/restore':
                 json_out(['added' => $sources->RestoreLineup()]);
             case $path === '/api/sources/start-over':
@@ -212,6 +220,8 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
                 if (array_intersect_key($b, array_flip(['tv_hours', 'tv_ads', 'adult'])))
                     $tv()->Rebuild();
                 json_out(['settings' => $out]);
+            case $path === '/api/tv/channels/live':
+                json_out(['added' => $tv()->AddLive((array)($b['items'] ?? []))]);
             case $path === '/api/tv/channels/add':
                 json_out(['channel' => $tv()->Create($b)]);
             case ($id = $route('~^/api/tv/channels/(\d+)$~')) !== null:
