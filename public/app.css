@@ -363,3 +363,64 @@ table.list .err { color: var(--bad); font-size: 12px; max-width: 320px; }
     .main { scroll-behavior: auto; }
     .thumb { transition: none; }
 }
+
+/* TV guide: channels down the side, time across (3 hours), a red line at "now". */
+.guide-page { padding-right: 24px; }
+.guide { position: relative; --ch: 230px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg-2); }
+.guide-row { display: grid; grid-template-columns: var(--ch) 1fr; border-bottom: 1px solid var(--line); min-height: 58px; }
+.guide-row:last-of-type { border-bottom: 0; }
+.guide-times { min-height: 34px; position: sticky; top: 0; z-index: 3; background: var(--panel); }
+.guide-ch { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--panel); border-right: 1px solid var(--line); min-width: 0; }
+a.guide-ch:hover, a.guide-ch:focus-visible { background: var(--panel-2); outline: none; }
+.guide-ch .num { font-variant-numeric: tabular-nums; font-weight: 750; color: var(--accent-2); min-width: 30px; }
+.guide-ch .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.guide-track { position: relative; overflow: hidden; }
+.tick { position: absolute; top: 0; bottom: 0; padding: 8px 8px 0; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.slot { position: absolute; top: 4px; bottom: 4px; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; min-width: 0;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; margin-left: 2px; }
+.slot b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot span { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.slot:hover, .slot:focus-visible { background: var(--panel-2); border-color: var(--muted); outline: none; }
+.slot.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.slot.past { opacity: .55; }
+.slot.live { border-color: var(--live); background: color-mix(in srgb, var(--live) 12%, var(--panel)); }
+.slot.live b { display: flex; align-items: center; gap: 8px; }
+.empty-slot { color: var(--muted); background: transparent; border-style: dashed; }
+.guide-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 4; pointer-events: none;
+    left: calc(var(--ch) + (100% - var(--ch)) * var(--at, 0)); box-shadow: 0 0 8px var(--accent); }
+
+/* Watching a channel. */
+.tv { padding: 20px 28px 40px; max-width: 1280px; }
+.tv-screen { position: relative; }
+.osd { position: absolute; top: 18px; left: 18px; z-index: 5; display: flex; gap: 16px; align-items: center; max-width: min(620px, 80%);
+    padding: 14px 20px; background: rgb(8 10 14 / .86); border: 1px solid rgb(255 255 255 / .14); border-radius: 12px; backdrop-filter: blur(6px); pointer-events: none; }
+.osd-num { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent-2); line-height: 1; }
+.osd-name { font-weight: 700; font-size: 15px; }
+.blink { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.tv-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; margin-top: 14px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.tv-ch { display: flex; align-items: center; gap: 12px; }
+.tv-ch .num { font-size: 28px; font-weight: 800; color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.tv-now { min-width: 0; }
+.tv-title { font-weight: 650; font-size: 16px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-title:hover { text-decoration: underline; }
+.tv-prog { height: 4px; background: var(--panel-2); border-radius: 2px; margin: 8px 0 4px; overflow: hidden; }
+.tv-prog span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
+.tv-btns { display: flex; gap: 6px; }
+.tv-later { margin-top: 22px; }
+.later-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+.later { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
+.later:last-child { border-bottom: 0; }
+.later:hover { background: var(--panel); }
+.later .t { color: var(--accent-2); font-weight: 650; font-variant-numeric: tabular-nums; }
+.later .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bumper { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: #05070b; }
+.bumper img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; filter: blur(3px); }
+.bumper-body { position: relative; text-align: center; padding: 24px; max-width: 720px; }
+.bumper-body h2 { font-size: 30px; margin: 8px 0; }
+.num-in { width: 70px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 220px; overflow-y: auto;
+    padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.pick-list .check { display: flex; gap: 6px; align-items: center; }
+.slot.clips { background: repeating-linear-gradient(135deg, var(--panel), var(--panel) 8px, var(--bg-2) 8px, var(--bg-2) 16px); }

@@ -2,6 +2,7 @@
 
 namespace XeTube\Fetch;
 
+use XeTube\Duration;
 use XeTube\Http;
 use XeTube\SourceError;
 
@@ -70,6 +71,7 @@ final class YouTube
         $items = self::Entries($feed, $live, !empty($config['shorts']));
         if ($items === [] && empty($config['shorts']))
             $items = self::Entries($feed, $live, true);
+        $items = self::WithLengths($config, $items, $live);
         if ($live !== null)
             array_unshift($items, $live);
         return ['items' => $items, 'name' => (string)$feed->title ?: $name];
@@ -103,6 +105,121 @@ final class YouTube
             ];
         }
         return $items;
+    }
+
+    /**
+     * The feed says nothing about how long a video is, which a TV schedule needs: the channel's Videos tab (or the
+     * playlist's page) does, for its first 30 or so. Those lengths go on the feed's videos and the page's other videos
+     * join after them. Best effort: when the page can't be read, the feed's videos stay as they are.
+     */
+    private static function WithLengths(array $config, array $items, ?array $live): array
+    {
+        try
+        {
+            $page = self::Lengths($config);
+        }
+        catch (SourceError)
+        {
+            return $items;
+        }
+        $known = [];
+        foreach ($items as $i => $it)
+            $known[$it['ext_id']] = $i;
+        foreach ($page as $v)
+        {
+            if (isset($known[$v['id']]))
+            {
+                $items[$known[$v['id']]]['duration'] = $v['seconds'];
+                continue;
+            }
+            if ($v['seconds'] <= 0 || ($live !== null && $v['id'] === $live['play']['id']))
+                continue;
+            $known[$v['id']] = count($items);
+            $items[] = [
+                'ext_id' => $v['id'],
+                'type' => 'video',
+                'title' => $v['title'],
+                'description' => '',
+                'thumb' => "https://i.ytimg.com/vi/{$v['id']}/hqdefault.jpg",
+                'play' => ['kind' => 'youtube', 'id' => $v['id']],
+                'duration' => $v['seconds'],
+                'published' => 0,
+                'labels' => [],
+                'tags' => '',
+                'adult' => false,
+            ];
+        }
+        return $items;
+    }
+
+    /**
+     * The videos a channel's Videos tab or a playlist's page lists, with their lengths: [{id, seconds, title}] (seconds 0
+     * = not said, e.g. a stream). Read from the page's ytInitialData (lockupViewModel entries).
+     */
+    public static function Lengths(array $config): array
+    {
+        $url = !empty($config['playlist']) ? 'https://www.youtube.com/playlist?list=' . rawurlencode($config['playlist'])
+            : 'https://www.youtube.com/channel/' . rawurlencode((string)($config['channel'] ?? '')) . '/videos';
+        $data = self::InitialData(Http::Get($url, true));
+        $out = [];
+        $walk = function ($n) use (&$walk, &$out) {
+            if (!is_array($n))
+                return;
+            if (isset($n['lockupViewModel']['contentId']))
+            {
+                $l = $n['lockupViewModel'];
+                if (($l['contentType'] ?? '') === 'LOCKUP_CONTENT_TYPE_VIDEO' && preg_match('~^[\w-]{11}$~', (string)$l['contentId']))
+                {
+                    $img = json_encode($l['contentImage'] ?? []);
+                    $len = preg_match('~"text":"(\d{1,2}(?::\d{2}){1,2})"~', $img, $t) ? Duration::Parse($t[1]) : 0;
+                    $out[] = ['id' => (string)$l['contentId'], 'seconds' => $len,
+                        'title' => (string)($l['metadata']['lockupMetadataViewModel']['title']['content'] ?? '')];
+                }
+                return;
+            }
+            foreach ($n as $v)
+                $walk($v);
+        };
+        $walk($data);
+        return $out;
+    }
+
+    /**
+     * Channels YouTube finds for words: [{channel, name, handle, subscribers, about}] (its results page, filtered to
+     * channels).
+     */
+    public static function SearchChannels(string $q, int $limit = 10): array
+    {
+        $data = self::InitialData(Http::Get('https://www.youtube.com/results?search_query=' . rawurlencode($q) . '&sp=EgIQAg%3D%3D', true));
+        $out = [];
+        $walk = function ($n) use (&$walk, &$out) {
+            if (!is_array($n))
+                return;
+            if (isset($n['channelRenderer']['channelId']))
+            {
+                $c = $n['channelRenderer'];
+                $text = fn($t) => is_array($t) ? (string)($t['simpleText'] ?? implode('', array_column($t['runs'] ?? [], 'text'))) : '';
+                // YouTube puts the @handle where the subscriber count was, and the count where the video count was.
+                $handle = $text($c['subscriberCountText'] ?? null);
+                $subs = $text($c['videoCountText'] ?? null);
+                if (!str_starts_with($handle, '@'))
+                    [$handle, $subs] = ['', $handle];
+                $out[] = ['channel' => (string)$c['channelId'], 'name' => $text($c['title'] ?? null), 'handle' => $handle,
+                    'subscribers' => $subs, 'about' => mb_substr($text($c['descriptionSnippet'] ?? null), 0, 200)];
+                return;
+            }
+            foreach ($n as $v)
+                $walk($v);
+        };
+        $walk($data);
+        return array_slice($out, 0, $limit);
+    }
+
+    private static function InitialData(string $html): array
+    {
+        if (!preg_match('~var ytInitialData = (\{.*?\});</script>~s', $html, $m) || !is_array($d = json_decode($m[1], true)))
+            throw new SourceError('YouTube\'s page couldn\'t be read.');
+        return $d;
     }
 
     /** The stream a channel shows now, or null when it isn't live. */

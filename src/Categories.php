@@ -28,7 +28,7 @@ final class Categories
         'tech' => ['Tech & Gaming', '💻', ['tech', 'technology', 'gadget*', 'smartphone', 'iphone', 'android', 'computer', 'review', 'gaming', 'video game*', 'game', 'games', 'playstation', 'xbox', 'nintendo', 'pc']],
         'business' => ['Business & Money', '📈', ['business', 'market*', 'economy', 'economics', 'finance', 'stock*', 'money', 'invest*']],
         'faith' => ['Faith', '🕊️', ['religion', 'religious', 'church', 'faith', 'gospel', 'bible', 'worship', 'islam', 'quran']],
-        'adult' => ['Adult', '🔞', ['xxx', 'adult', 'nsfw', 'erotic*', 'porn*']],
+        'adult' => ['Adult', '🔞', ['xxx', 'adult', 'nsfw', 'erotic*', 'porn*', 'hentai']],
         'more' => ['More', '✦', []],
     ];
 

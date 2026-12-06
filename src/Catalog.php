@@ -19,20 +19,25 @@ final class Catalog
     /** The filter every query starts from (items i, sources s, marks m). $rows: no disliked items; $home: no hidden categories. */
     private function Where(bool $rows = false, bool $home = false): string
     {
+        return self::Filter($this->adult, $home ? $this->hiddenCategories : [], $rows);
+    }
+
+    /** The same filter for other readers of items (the TV): adult only while it's on, never hidden, $rows = no disliked. */
+    public static function Filter(bool $adult, array $hiddenCategories = [], bool $rows = false): string
+    {
         $w = 's.enabled = 1 AND COALESCE(m.hidden, 0) = 0';
-        if (!$this->adult)
+        if (!$adult)
             $w .= " AND i.adult = 0 AND i.category <> '" . Categories::ADULT . "'";
         if ($rows)
             $w .= ' AND COALESCE(m.liked, 0) >= 0';
-        if ($home)
-            foreach ($this->hiddenCategories as $c)
-                if (Categories::Exists($c))
-                    $w .= " AND i.category <> '$c'";
+        foreach ($hiddenCategories as $c)
+            if (Categories::Exists($c))
+                $w .= " AND i.category <> '$c'";
         return $w;
     }
 
-    private const FROM = 'FROM items i JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id';
-    private const COLS = 'i.*, s.name AS source_name, s.kind AS source_kind, m.position, m.length, m.liked, m.watched_at';
+    public const FROM = 'FROM items i JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id';
+    public const COLS = 'i.*, s.name AS source_name, s.kind AS source_kind, m.position, m.length, m.liked, m.watched_at';
 
     /** The categories the page lists (adult only while it's on), with how many items each has. */
     public function Categories(): array
@@ -262,7 +267,7 @@ final class Catalog
         return array_map([$this, 'Card'], $rows);
     }
 
-    private function Card(array $r): array
+    public function Card(array $r): array
     {
         return [
             'id' => (int)$r['id'],

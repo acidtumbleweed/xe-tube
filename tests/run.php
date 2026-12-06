@@ -17,6 +17,9 @@ use XeTube\Settings;
 use XeTube\SourceError;
 use XeTube\Sources;
 use XeTube\Taste;
+use XeTube\Duration;
+use XeTube\Fetch\YouTube;
+use XeTube\Tv;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -477,6 +480,211 @@ test('settings: adult needs the age confirmation; refresh from the list', functi
     same(true, $set->Save(['onboarded' => true, 'favorites' => ['music']])['onboarded'], 'onboarded');
     same(['music'], $set->All()['favorites'], 'favorites');
 });
+
+// region TV
+
+test('durations: clock text, words, ISO, and an MP4 file\'s own length', function () use ($tmp) {
+    same(1233, Duration::Parse('20:33'), 'm:ss');
+    same(4646, Duration::Parse('1:17:26'), 'h:mm:ss');
+    same(5100, Duration::Parse('85 min'), 'minutes');
+    same(3720, Duration::Parse('PT1H2M'), 'ISO');
+    same(3118, Duration::Parse('3117.52'), 'seconds');
+    same(0, Duration::Parse('soon'), 'nothing');
+    $box = fn(string $type, string $body) => pack('N', 8 + strlen($body)) . $type . $body;
+    $mvhd = $box('mvhd', "\0\0\0\0" . pack('NNNN', 0, 0, 1000, 125500) . str_repeat("\0", 80));
+    file_put_contents("$tmp/clip.mp4", $box('ftyp', 'isom') . $box('free', str_repeat('x', 40)) . $box('moov', $mvhd));
+    same(126, Duration::Mp4("$tmp/clip.mp4"), 'mvhd');
+    file_put_contents("$tmp/bad.mp4", 'not a movie');
+    same(0, Duration::Mp4("$tmp/bad.mp4"), 'not an mp4');
+});
+
+test('youtube: lengths from the Videos tab go on the feed\'s videos, and its other videos join', function () use (&$web) {
+    $db = fresh();
+    $s = new Sources($db);
+    $lock = fn($id, $len, $title) => ['lockupViewModel' => ['contentId' => $id, 'contentType' => 'LOCKUP_CONTENT_TYPE_VIDEO',
+        'contentImage' => ['thumbnailViewModel' => ['overlays' => [['thumbnailBadgeViewModel' => ['text' => $len]]]]],
+        'metadata' => ['lockupMetadataViewModel' => ['title' => ['content' => $title]]]]];
+    $data = ['contents' => [$lock('cook0000001', '12:30', 'Bread'), $lock('cook0000009', '1:02:03', 'Roast dinner'), $lock('cook0000008', 'LIVE', 'A stream')]];
+    $web = [
+        'https://www.youtube.com/feeds/videos.xml?channel_id=' . CH_COOK => ytFeed('Cooks', [['cook0000001', 'Bread'], ['cook0000002', 'Soup']]),
+        'https://www.youtube.com/channel/' . CH_COOK . '/videos' => '<script>var ytInitialData = ' . json_encode($data) . ';</script>',
+    ];
+    $src = $s->Add('youtube', CH_COOK, ['category' => 'food']);
+    $s->Refresh($src['id']);
+    same(['cook0000001' => 750, 'cook0000002' => 0, 'cook0000009' => 3723], array_column($db->All('SELECT ext_id, duration FROM items ORDER BY ord'), 'duration', 'ext_id'),
+        'lengths, then the page\'s other videos (not the one without a length)');
+    unset($web['https://www.youtube.com/channel/' . CH_COOK . '/videos']);
+    $s->Refresh($src['id']);
+    same(750, (int)$db->Value("SELECT duration FROM items WHERE ext_id = 'cook0000001'"), 'a read without the page keeps the length');
+    $web['https://www.youtube.com/results?search_query=bread'] = '<script>var ytInitialData = ' . json_encode(['x' => [['channelRenderer' => ['channelId' => CH_COOK,
+        'title' => ['simpleText' => 'Cooks'], 'subscriberCountText' => ['simpleText' => '@cooks'], 'videoCountText' => ['simpleText' => '1M subscribers'],
+        'descriptionSnippet' => ['runs' => [['text' => 'We '], ['text' => 'bake']]]]]]]) . ';</script>';
+    same([['channel' => CH_COOK, 'name' => 'Cooks', 'handle' => '@cooks', 'subscribers' => '1M subscribers', 'about' => 'We bake']], YouTube::SearchChannels('bread'), 'channel search');
+});
+
+/** A database with sources whose videos have lengths, and a TV at a fixed time (a quarter past ten). */
+function tvStocked(): array
+{
+    $db = fresh();
+    $s = new Sources($db);
+    $mk = function (string $name, string $category, array $items, bool $adult = false, string $kind = 'rss') use ($db, $s) {
+        $id = $db->Exec('INSERT INTO sources (kind, name, config, category, adult, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [$kind, $name, json_encode(['url' => "https://$name.example/feed"]), $category, $adult ? 1 : 0, time()]);
+        $s->Store($s->Get($id), array_map(fn($it, $i) => $it + ['ext_id' => "$name-$i", 'type' => 'video', 'description' => '', 'thumb' => '',
+            'play' => ['kind' => 'file', 'url' => "https://$name.example/$i.mp4"], 'published' => 1_700_000_000 - $i * 3600,
+            'labels' => [], 'tags' => '', 'adult' => false], $items, array_keys($items)));
+        return $id;
+    };
+    $ids = [
+        'films' => $mk('films', 'movies', [['title' => 'Film A', 'duration' => 5400], ['title' => 'Film B', 'duration' => 4980], ['title' => 'Too long', 'duration' => 5 * 3600]]),
+        'news' => $mk('news', 'news', [['title' => 'Clip 1', 'duration' => 150], ['title' => 'Clip 2', 'duration' => 200], ['title' => 'Show', 'duration' => 1700],
+            ['title' => 'On now', 'type' => 'live', 'ext_id' => 'live', 'duration' => 0]], false, 'youtube'),
+        'cook' => $mk('cook', 'food', [['title' => 'Bread', 'duration' => 1300], ['title' => 'Soup', 'duration' => 0], ['title' => 'Pie', 'duration' => 1500]]),
+        'adult' => $mk('grownup', 'adult', [['title' => 'Grown-up film', 'duration' => 3000]], true),
+    ];
+    $db->Exec("UPDATE sources SET config = ? WHERE id = ?", [json_encode(['channel' => 'UCx', 'live' => true]), $ids['news']]);
+    $now = 1_800_000_000 - 1_800_000_000 % 3600 + 900;
+    $tv = fn(bool $adult = false, int $at = 0) => new Tv($db, new Catalog($db, new Taste($db), $adult), $adult, $at ?: $now);
+    $tv()->Sync();
+    return [$db, $ids, $tv, $now];
+}
+
+test('tv: a channel per source, numbered from 2 by category; adult ones only while it\'s on', function () {
+    [$db, $ids, $tv] = tvStocked();
+    $t = $tv();
+    $t->Sync();
+    same(['news' => 2, 'films' => 3, 'cook' => 4, 'grownup' => 5], array_column($db->All('SELECT c.number, s.name FROM channels c JOIN sources s ON s.id = c.source_id'), 'number', 'name'),
+        'news, movies, food, then the rest');
+    same([2, 3, 4], array_column($t->All(), 'number'), 'the adult one is left out');
+    same([2, 3, 4, 5], array_column($tv(true)->All(), 'number'), 'shown while adult is on');
+    $t->Sync();
+    same(4, (int)$db->Value('SELECT COUNT(*) FROM channels'), 'once each');
+    $t->Remove($db->Value('SELECT id FROM channels WHERE number = 4'));
+    $t->Sync();
+    same(0, (int)$db->Value('SELECT enabled FROM channels WHERE number = 4'), 'a source\'s channel taken off stays off');
+    refused(fn() => $t->Tune(4), 'no channel');
+});
+
+test('tv: the schedule starts on the half hour, slots include room for ads, reruns come round least recently aired', function () {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $db->SetSetting('tv_hours', 6);
+    $t = $tv();
+    $g = $t->Guide(null, 6);
+    $films = array_values(array_filter($g['channels'], fn($c) => $c['name'] === 'films'))[0];
+    same($now - 900, $films['slots'][0]['startsAt'], 'starts on the last half hour');
+    // 5400 s + 4 min an hour of ads = 5760 s → 6000 (the 5-minute grid).
+    same([['Film A', 6000], ['Film B', 5400], ['Film A', 6000], ['Film B', 5400]],
+        array_map(fn($sl) => [$sl['title'], $sl['endsAt'] - $sl['startsAt']], array_slice($films['slots'], 0, 4)), 'too long left out; turns');
+    same(5400, $films['slots'][0]['length'], 'its own length');
+    foreach ($films['slots'] as $i => $sl)
+        if ($i > 0)
+            same($films['slots'][$i - 1]['endsAt'], $sl['startsAt'], 'back to back');
+    $cook = array_values(array_filter($g['channels'], fn($c) => $c['name'] === 'cook'))[0];
+    same(1500, $cook['slots'][1]['length'], 'an unknown length is guessed from the channel\'s others (the middle one)');
+    $before = (int)$db->Value('SELECT COUNT(*) FROM schedule');
+    $tv(false, $now + 600)->Plan();
+    same($before, (int)$db->Value('SELECT COUNT(*) FROM schedule'), 'more than half the horizon left: nothing added');
+    $tv(false, $now + 4 * 3600)->Plan();
+    ok((int)$db->Value('SELECT MAX(ends_at) FROM schedule WHERE channel_id = ?', [$films['id']]) >= $now + 10 * 3600, 'topped up to the horizon from where it ended');
+    $db->SetSetting('tv_ads', 0);
+    same(120, $tv()->Slot(120), 'no ads: a short one to the minute');
+    same(1200, $tv()->Slot(1000), 'a programme to the grid');
+    same(5400, $tv()->Slot(5400), 'exactly on the grid');
+});
+
+test('tv: short videos run on the minute, a programme after them waits for the grid', function () {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $g = $tv()->Guide();
+    $news = array_values(array_filter($g['channels'], fn($c) => $c['name'] === 'news'))[0];
+    same('On now', $news['live']['title'], 'the live stream is on');
+    $slots = $db->All('SELECT i.title, sc.starts_at, sc.ends_at FROM schedule sc JOIN items i ON i.id = sc.item_id WHERE sc.channel_id = ? ORDER BY sc.starts_at LIMIT 3', [$news['id']]);
+    same(['Clip 1', 180], [$slots[0]['title'], $slots[0]['ends_at'] - $slots[0]['starts_at']], 'to the minute (150 s + 30 s of ads)');
+    same('Clip 2', $slots[1]['title'], 'then the next clip');
+    ok($slots[1]['ends_at'] - $slots[1]['starts_at'] >= 240 && $slots[1]['ends_at'] - $slots[1]['starts_at'] < 240 + 300, 'its 4 minutes and the gap to the grid');
+    same('Show', $slots[2]['title'], 'then the show');
+    same(0, $slots[2]['starts_at'] % 300, 'on the grid');
+    same($slots[1]['ends_at'], $slots[2]['starts_at'], 'the clip before it takes the gap');
+});
+
+test('tv: tuning in gives what is on and where, hidden things never come on, mixes and numbers', function () use (&$web) {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $t = $tv();
+    $films = (int)$db->Value('SELECT number FROM channels WHERE source_id = ?', [$ids['films']]);
+    $d = $t->Tune($films);
+    same('Film A', $d['now']['title'], 'on now');
+    same($now - 900, $d['now']['startsAt'], 'started a quarter of an hour ago');
+    same(['kind' => 'file', 'url' => 'https://films.example/0.mp4'], $d['now']['play'], 'how to play it');
+    same('Film B', $d['next'][0]['title'], 'next');
+    same('absorb', $d['mode'], 'ads run into the break by default');
+    same(2, $tv()->Tune(2)['channel']['number'], 'the live one');
+    ok($tv()->Tune(2)['live'] !== null, 'shows its stream');
+
+    // Hidden after it was planned: its slots show as a break, and new ones never have it.
+    $b = (int)$db->Value("SELECT id FROM items WHERE title = 'Film B'");
+    (new Taste($db))->Mark($b, 'hide');
+    ok(!in_array('Film B', array_column($tv()->Tune($films)['next'], 'title'), true), 'a hidden one is not shown');
+    $tv()->Rebuild();
+    $tv()->Plan();
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM schedule WHERE item_id = ? AND starts_at > ?', [$b, $now]), 'nor planned');
+
+    // A mix: a category and words.
+    $mix = $t->Create(['name' => 'Bakery', 'categories' => ['food'], 'words' => ['bread', 'pie', 'pie'], 'order' => 'newest'], 'agent');
+    same(['sources' => [], 'categories' => ['food'], 'words' => ['bread', 'pie'], 'order' => 'newest'], $mix['rules'], 'rules cleaned');
+    same('agent', $mix['madeBy'], 'who made it');
+    $titles = array_unique(array_column($tv()->Tune($mix['number'])['next'], 'title'));
+    sort($titles);
+    same(['Bread', 'Pie'], $titles, 'only what the words say');
+    refused(fn() => $t->Create(['name' => 'Empty']), 'Say what');
+    refused(fn() => $t->Create(['name' => 'X', 'sources' => [9999]]), 'no source');
+    refused(fn() => $t->Create(['name' => 'X', 'words' => ['a'], 'number' => $films]), 'taken');
+
+    // Numbers swap; a mix's rules start its schedule again.
+    $t->Update($mix['id'], ['number' => $films]);
+    same($films, $t->Get($mix['id'])['number'], 'moved');
+    same($mix['number'], (int)$db->Value('SELECT number FROM channels WHERE source_id = ?', [$ids['films']]), 'the other took the old number');
+    $t->Update($mix['id'], ['words' => ['soup']]);
+    same(0, (int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND starts_at > ?', [$mix['id'], $now]), 'its future slots went');
+    $t->Remove($mix['id']);
+    same(null, $t->Get($mix['id']), 'a mix is removed');
+
+    // The adult channel: only with adult on, and its slots never show otherwise.
+    $adultNo = (int)$db->Value('SELECT number FROM channels WHERE source_id = ?', [$ids['adult']]);
+    refused(fn() => $tv()->Tune($adultNo));
+    same('Grown-up film', $tv(true)->Tune($adultNo)['now']['title'], 'with adult on');
+    $mixAll = $tv(true)->Create(['name' => 'Films', 'words' => ['film']]);
+    $tv(true)->Plan();
+    ok(!in_array('Grown-up film', array_column($tv()->Tune($mixAll['number'])['next'], 'title'), true), 'planned while on, not shown once off');
+});
+
+test('tv: an Archive film plays from its MP4 (looked up once) and its length is corrected', function () use (&$web, &$asked) {
+    [$db, $ids, $tv, $now] = tvStocked();
+    $db->Exec("UPDATE sources SET kind = 'archive' WHERE id = ?", [$ids['films']]);
+    $db->Exec("UPDATE items SET ext_id = 'film_a', play = ? WHERE title = 'Film A'", [json_encode(['kind' => 'iframe', 'url' => 'https://archive.org/embed/film_a'])]);
+    $web = ['https://archive.org/metadata/film_a/files' => json_encode(['result' => [
+        ['name' => 'film_a.ogv', 'format' => 'Ogg Video', 'length' => '5390'],
+        ['name' => 'film_a_512kb.mp4', 'format' => '512Kb MPEG4', 'length' => '5390.1'],
+        ['name' => 'film a.mp4', 'format' => 'h.264', 'length' => '5391.4']]])];
+    $asked = [];
+    $films = (int)$db->Value('SELECT number FROM channels WHERE source_id = ?', [$ids['films']]);
+    $d = $tv()->Tune($films);
+    same(['kind' => 'file', 'url' => 'https://archive.org/download/film_a/film%20a.mp4', 'fallback' => ['kind' => 'iframe', 'url' => 'https://archive.org/embed/film_a']], $d['now']['play'], 'the h.264 file');
+    same(5391, (int)$db->Value("SELECT duration FROM items WHERE ext_id = 'film_a'"), 'its real length');
+    $tv()->Tune($films);
+    same(1, count(array_filter($asked, fn($u) => str_contains($u, 'film_a/files'))), 'asked once');
+});
+
+test('settings: TV hours, ads and mode from their lists', function () {
+    $db = fresh();
+    $set = new Settings($db, new Taste($db));
+    same(24, $set->All()['tvHours'], 'a day by default');
+    refused(fn() => $set->Save(['tv_hours' => 5]));
+    refused(fn() => $set->Save(['tv_ads' => 3]));
+    refused(fn() => $set->Save(['tv_mode' => 'skip']));
+    $all = $set->Save(['tv_hours' => 48, 'tv_ads' => 8, 'tv_mode' => 'strict']);
+    same([48, 8, 'strict'], [$all['tvHours'], $all['tvAds'], $all['tvMode']], 'saved');
+});
+
+// endregion
 
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

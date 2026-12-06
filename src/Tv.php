@@ -1,0 +1,504 @@
+<?php
+
+namespace XeTube;
+
+use XeTube\Fetch\Archive;
+
+/**
+ * Classic TV: numbered channels, each with a schedule made here, on this computer, for the next hours (setting
+ * `tv_hours`), so tuning in starts whatever is "on" part-way through, like a real channel.
+ *
+ * Channels: one per source (`Sync`: kind source; each entry of an IPTV playlist its own kind live channel) plus mixes
+ * made by the person or the assistant (kind mix: rules {sources, categories, words, order}). A source channel whose
+ * source streams live (a YouTube channel marked live) shows the stream while it's on.
+ *
+ * The schedule (`Plan`, run whenever the TV is read): a channel whose schedule ends sooner than half the horizon gets
+ * more, from where it ends. Programmes come round least recently aired first (new ones first of all), in the channel's
+ * order. Each slot is the programme's length plus room for ads (`tv_ads` minutes per hour), rounded up to `GRID`:
+ * what an ad takes comes out of that break, so the next programme still starts on time. Unknown lengths are guessed
+ * from the channel's other programmes and corrected once something has played them (`Taste::Progress`).
+ */
+final class Tv
+{
+    public const HOURS = [6, 12, 24, 48, 72, 168];
+    public const DEFAULT_HOURS = 24;
+    /** Minutes of ads allowed for per hour of programme. */
+    public const ADS = [0, 2, 4, 8, 12];
+    public const DEFAULT_ADS = 4;
+    /** absorb: ads eat into the break (a programme that runs over finishes, the next joins in progress); strict: always keep to the clock. */
+    public const MODES = ['absorb', 'strict'];
+    public const ORDERS = ['source' => 'The source\'s own order', 'newest' => 'Newest first', 'shuffle' => 'Shuffled', 'oldest' => 'Oldest first'];
+    public const GRID = 300;
+    /** Shorter than this, a video is a short one: its slot is rounded to the minute, not the grid. */
+    public const SHORT = 900;
+    public const MAX_LENGTH = 4 * 3600;
+    public const GUESS = 1200;
+    public const FIRST = 2;
+    public const LIVE_PER_SOURCE = 200;
+    public const MAX_WORDS = 8;
+    /** Old slots kept (the guide can look back a little). */
+    private const KEEP_PAST = 3 * 3600;
+
+    private int $now;
+
+    public function __construct(private Db $db, private Catalog $catalog, private bool $adult = false, ?int $now = null)
+    {
+        $this->now = $now ?? time();
+    }
+
+    // region channels
+
+    /**
+     * Gives every source its channel (and each IPTV entry one), numbered after the last: on the first start by
+     * category, then name. A channel the person took off the TV stays off; a removed source takes its channel.
+     */
+    public function Sync(): void
+    {
+        $have = [];
+        foreach ($this->db->All("SELECT source_id, rules, kind FROM channels WHERE source_id IS NOT NULL") as $c)
+            $have[$c['kind'] === 'live' ? $c['source_id'] . ':' . ((json_decode($c['rules'], true) ?: [])['ext'] ?? '') : (string)$c['source_id']] = true;
+        $new = [];
+        $order = array_flip(array_keys(Categories::ALL));
+        foreach ($this->db->All('SELECT id, kind, name, category FROM sources') as $s)
+        {
+            $cat = $s['category'] !== '' ? $s['category'] : 'more';
+            if ($s['kind'] === 'm3u')
+            {
+                foreach ($this->db->All("SELECT ext_id, title, category FROM items WHERE source_id = ? AND type = 'live' ORDER BY ord LIMIT " . self::LIVE_PER_SOURCE, [$s['id']]) as $it)
+                    if (!isset($have[$s['id'] . ':' . $it['ext_id']]))
+                        $new[] = [$order[$it['category']] ?? 99, $it['title'], 'live', (int)$s['id'], ['ext' => $it['ext_id']]];
+            }
+            elseif (!isset($have[(string)$s['id']]))
+                $new[] = [$order[$cat] ?? 99, $s['name'], 'source', (int)$s['id'], []];
+        }
+        if (!$new)
+            return;
+        usort($new, fn($a, $b) => [$a[0], mb_strtolower($a[1])] <=> [$b[0], mb_strtolower($b[1])]);
+        $this->db->Write(function (Db $db) use ($new) {
+            $n = max(self::FIRST - 1, (int)$db->Value('SELECT MAX(number) FROM channels'));
+            foreach ($new as [, $name, $kind, $source, $rules])
+                $db->Exec('INSERT INTO channels (number, name, kind, source_id, rules, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    [++$n, mb_substr($name, 0, 120), $kind, $source, json_encode($rules, JSON_UNESCAPED_SLASHES), 'auto', $this->now]);
+        });
+    }
+
+    /** Every channel (off ones too) for the channels page and the assistant: id, number, name, kind, rules, enabled. */
+    public function All(): array
+    {
+        $out = [];
+        foreach ($this->db->All('SELECT c.*, s.name AS source_name, s.adult AS source_adult, s.enabled AS source_enabled, s.kind AS source_kind, s.category AS source_category
+            FROM channels c LEFT JOIN sources s ON s.id = c.source_id ORDER BY c.number') as $c)
+        {
+            if (!$this->adult && (int)$c['source_adult'] === 1)
+                continue;
+            $out[] = $this->View($c);
+        }
+        return $out;
+    }
+
+    public function Get(int $id): ?array
+    {
+        foreach ($this->All() as $c)
+            if ($c['id'] === $id)
+                return $c;
+        return null;
+    }
+
+    private function View(array $c): array
+    {
+        $rules = json_decode($c['rules'], true) ?: [];
+        $category = match ($c['kind']) {
+            'mix' => (string)(($rules['categories'] ?? [])[0] ?? 'more'),
+            default => (string)($c['source_category'] ?: 'more'),
+        };
+        return [
+            'id' => (int)$c['id'],
+            'number' => (int)$c['number'],
+            'name' => $c['name'],
+            'kind' => $c['kind'],
+            'sourceId' => $c['source_id'] === null ? null : (int)$c['source_id'],
+            'source' => $c['source_name'],
+            'rules' => $c['kind'] === 'mix' ? self::CleanRules($rules) : $rules,
+            'category' => $category,
+            'icon' => Categories::ALL[$category][1] ?? '✦',
+            'enabled' => (bool)$c['enabled'] && ($c['source_id'] === null || (bool)$c['source_enabled']),
+            'off' => !(bool)$c['enabled'],
+            'madeBy' => $c['made_by'],
+        ];
+    }
+
+    /** A new mix channel. $f: name, number (0 = the next free), sources, categories, words, order; $by: person | agent. */
+    public function Create(array $f, string $by = 'person'): array
+    {
+        $rules = self::CleanRules($f);
+        if (!$rules['sources'] && !$rules['categories'] && !$rules['words'])
+            throw new SourceError('Say what the channel shows: sources, categories or words.');
+        foreach ($rules['sources'] as $sid)
+            if ($this->db->Value('SELECT id FROM sources WHERE id = ?', [$sid]) === null)
+                throw new SourceError("There's no source $sid.");
+        $name = mb_substr(trim((string)($f['name'] ?? '')), 0, 120);
+        if ($name === '')
+            throw new SourceError('Give the channel a name.');
+        $number = $this->FreeNumber((int)($f['number'] ?? 0));
+        $id = $this->db->Exec('INSERT INTO channels (number, name, kind, rules, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [$number, $name, 'mix', json_encode($rules, JSON_UNESCAPED_SLASHES), $by === 'agent' ? 'agent' : 'person', $this->now]);
+        return $this->Get($id);
+    }
+
+    /** $f: name, number, enabled, and for a mix sources, categories, words, order. Its schedule starts again. */
+    public function Update(int $id, array $f): array
+    {
+        $c = $this->Get($id) ?? throw new SourceError('There\'s no such channel.');
+        $name = array_key_exists('name', $f) ? mb_substr(trim((string)$f['name']), 0, 120) : $c['name'];
+        $number = $c['number'];
+        if (array_key_exists('number', $f) && (int)$f['number'] !== $c['number'])
+        {
+            $want = (int)$f['number'];
+            if ($want < 1 || $want > 9999)
+                throw new SourceError('Channel numbers go from 1 to 9999.');
+            // Taken: the two swap, like moving a channel on a remote.
+            $other = $this->db->Value('SELECT id FROM channels WHERE number = ?', [$want]);
+            $this->db->Write(function (Db $db) use ($id, $other, $want, $number) {
+                if ($other !== null)
+                    $db->Exec('UPDATE channels SET number = -1 WHERE id = ?', [$other]);
+                $db->Exec('UPDATE channels SET number = ? WHERE id = ?', [$want, $id]);
+                if ($other !== null)
+                    $db->Exec('UPDATE channels SET number = ? WHERE id = ?', [$number, $other]);
+            });
+            $number = $want;
+        }
+        $rules = $c['rules'];
+        $changed = false;
+        if ($c['kind'] === 'mix' && array_intersect_key($f, array_flip(['sources', 'categories', 'words', 'order'])))
+        {
+            $rules = self::CleanRules($f + $c['rules']);
+            if (!$rules['sources'] && !$rules['categories'] && !$rules['words'])
+                throw new SourceError('Say what the channel shows: sources, categories or words.');
+            $changed = $rules != $c['rules'];
+        }
+        elseif ($c['kind'] === 'source' && array_key_exists('order', $f))
+        {
+            $rules['order'] = isset(self::ORDERS[(string)$f['order']]) ? (string)$f['order'] : 'source';
+            $changed = true;
+        }
+        $enabled = array_key_exists('enabled', $f) ? (bool)$f['enabled'] : !$c['off'];
+        $this->db->Exec('UPDATE channels SET name = ?, rules = ?, enabled = ? WHERE id = ?',
+            [$name !== '' ? $name : $c['name'], json_encode($rules, JSON_UNESCAPED_SLASHES), $enabled ? 1 : 0, $id]);
+        if ($changed)
+            $this->Rebuild($id);
+        return $this->Get($id);
+    }
+
+    /** A mix goes; a source's own channel is only taken off the TV (it would come back otherwise). */
+    public function Remove(int $id): void
+    {
+        $c = $this->Get($id) ?? throw new SourceError('There\'s no such channel.');
+        if ($c['kind'] === 'mix')
+            $this->db->Exec('DELETE FROM channels WHERE id = ?', [$id]);
+        else
+            $this->db->Exec('UPDATE channels SET enabled = 0 WHERE id = ?', [$id]);
+    }
+
+    private function FreeNumber(int $want): int
+    {
+        if ($want > 0)
+        {
+            if ($want > 9999)
+                throw new SourceError('Channel numbers go from 1 to 9999.');
+            if ($this->db->Value('SELECT id FROM channels WHERE number = ?', [$want]) !== null)
+                throw new SourceError("Channel $want is taken.");
+            return $want;
+        }
+        return max(self::FIRST - 1, (int)$this->db->Value('SELECT MAX(number) FROM channels')) + 1;
+    }
+
+    /** A mix's rules, cleaned: sources (ids), categories (slugs), words, order. */
+    public static function CleanRules(array $f): array
+    {
+        $words = [];
+        foreach ((array)($f['words'] ?? []) as $w)
+        {
+            $w = mb_substr(trim((string)$w), 0, 40);
+            if ($w !== '' && !in_array($w, $words, true))
+                $words[] = $w;
+        }
+        $order = (string)($f['order'] ?? 'shuffle');
+        return [
+            'sources' => array_values(array_unique(array_filter(array_map('intval', (array)($f['sources'] ?? [])), fn($v) => $v > 0))),
+            'categories' => array_values(array_unique(array_filter(array_map('strval', (array)($f['categories'] ?? [])), [Categories::class, 'Exists']))),
+            'words' => array_slice($words, 0, self::MAX_WORDS),
+            'order' => isset(self::ORDERS[$order]) ? $order : 'shuffle',
+        ];
+    }
+
+    // endregion
+
+    // region the schedule
+
+    public function Hours(): int
+    {
+        $h = (int)$this->db->Setting('tv_hours', self::DEFAULT_HOURS);
+        return in_array($h, self::HOURS, true) ? $h : self::DEFAULT_HOURS;
+    }
+
+    public function Ads(): int
+    {
+        $a = (int)$this->db->Setting('tv_ads', self::DEFAULT_ADS);
+        return in_array($a, self::ADS, true) ? $a : self::DEFAULT_ADS;
+    }
+
+    public function Mode(): string
+    {
+        $m = (string)$this->db->Setting('tv_mode', 'absorb');
+        return in_array($m, self::MODES, true) ? $m : 'absorb';
+    }
+
+    /**
+     * How long a programme's slot is: its length + the ads allowance, rounded up to the grid (5 minutes) for a programme,
+     * to the minute for a short video (`SHORT`): news clips run one after another instead of each sitting in its own
+     * five minutes. A programme after short ones still starts on the grid (`Extend`).
+     */
+    public function Slot(int $length): int
+    {
+        $pad = $this->Ads() > 0 ? max(30, (int)ceil($length * $this->Ads() / 60)) : 0;
+        $step = $length < self::SHORT ? 60 : self::GRID;
+        return max($step, (int)ceil(($length + $pad) / $step) * $step);
+    }
+
+    /** Keeps every channel's schedule long enough, and forgets old slots. */
+    public function Plan(): void
+    {
+        $this->Sync();
+        $until = $this->now + $this->Hours() * 3600;
+        $this->db->Exec('DELETE FROM schedule WHERE ends_at < ?', [$this->now - self::KEEP_PAST]);
+        $ends = [];
+        foreach ($this->db->All('SELECT channel_id, MAX(ends_at) AS e FROM schedule GROUP BY channel_id') as $r)
+            $ends[(int)$r['channel_id']] = (int)$r['e'];
+        $due = [];
+        foreach ($this->db->All("SELECT c.* FROM channels c LEFT JOIN sources s ON s.id = c.source_id WHERE c.enabled = 1 AND c.kind <> 'live' AND (c.source_id IS NULL OR s.enabled = 1)") as $c)
+            if (($ends[(int)$c['id']] ?? 0) < $this->now + $this->Hours() * 1800)
+                $due[] = $c;
+        if (!$due)
+            return;
+        $this->db->Write(function () use ($due, $ends, $until) {
+            foreach ($due as $c)
+                $this->Extend($c, $ends[(int)$c['id']] ?? 0, $until);
+        });
+    }
+
+    /** Clears what hasn't started yet (one channel, or all): it's planned again on the next read. */
+    public function Rebuild(?int $channel = null): void
+    {
+        if ($channel === null)
+            $this->db->Exec('DELETE FROM schedule WHERE starts_at > ?', [$this->now]);
+        else
+            $this->db->Exec('DELETE FROM schedule WHERE channel_id = ? AND starts_at > ?', [$channel, $this->now]);
+    }
+
+    private function Extend(array $c, int $end, int $until): void
+    {
+        $queue = $this->Candidates($c);
+        if (!$queue)
+            return;
+        // A channel with nothing planned starts on the last half hour, so something is already "on".
+        $at = $end > $this->now ? $end : intdiv($this->now, 1800) * 1800;
+        $known = array_filter(array_column($queue, 'duration'), fn($d) => $d > 0);
+        sort($known);
+        $guess = $known ? $known[intdiv(count($known), 2)] : self::GUESS;
+        for ($n = 0; $at < $until && $n < 2000; $n++)
+        {
+            $it = array_shift($queue);
+            $length = $it['duration'] > 0 ? $it['duration'] : $guess;
+            // A programme starts on the grid: after short videos the break before it is longer.
+            if ($length >= self::SHORT && $at % self::GRID !== 0 && $n > 0)
+            {
+                $gap = self::GRID - $at % self::GRID;
+                $this->db->Exec('UPDATE schedule SET ends_at = ends_at + ? WHERE channel_id = ? AND ends_at = ?', [$gap, $c['id'], $at]);
+                $at += $gap;
+            }
+            $slot = $this->Slot($length);
+            $this->db->Exec('INSERT INTO schedule (channel_id, item_id, starts_at, ends_at, length) VALUES (?, ?, ?, ?, ?)',
+                [$c['id'], $it['id'], $at, $at + $slot, $length]);
+            $this->db->Exec('INSERT INTO aired (channel_id, item_id, at) VALUES (?, ?, ?) ON CONFLICT (channel_id, item_id) DO UPDATE SET at = excluded.at',
+                [$c['id'], $it['id'], $at]);
+            $queue[] = $it;
+            $at += $slot;
+        }
+    }
+
+    /**
+     * What a channel can show, in the order it comes round: never aired first (in the channel's order), then least
+     * recently aired. Videos only, playable in the page, between 30 s and `MAX_LENGTH`, never hidden, disliked or (while
+     * it's off) adult.
+     */
+    private function Candidates(array $c): array
+    {
+        $rules = json_decode($c['rules'], true) ?: [];
+        $sql = 'SELECT i.id, i.source_id, i.published, i.ord, i.duration, a.at ' . Catalog::FROM . ' LEFT JOIN aired a ON a.channel_id = ? AND a.item_id = i.id WHERE '
+            . Catalog::Filter($this->adult, [], true) . " AND i.type = 'video' AND i.duration <= " . self::MAX_LENGTH . ' AND (i.duration = 0 OR i.duration >= 30)';
+        $args = [$c['id']];
+        if ($c['kind'] === 'source')
+        {
+            $sql .= ' AND i.source_id = ?';
+            $args[] = $c['source_id'];
+            $order = (string)($rules['order'] ?? 'source');
+        }
+        else
+        {
+            $rules = self::CleanRules($rules);
+            $either = [];
+            if ($rules['sources'])
+            {
+                $either[] = 'i.source_id IN (' . implode(',', $rules['sources']) . ')';
+            }
+            if ($rules['categories'])
+            {
+                $either[] = 'i.category IN (' . implode(',', array_fill(0, count($rules['categories']), '?')) . ')';
+                array_push($args, ...$rules['categories']);
+            }
+            if ($either)
+                $sql .= ' AND (' . implode(' OR ', $either) . ')';
+            if ($rules['words'])
+            {
+                $any = [];
+                foreach ($rules['words'] as $w)
+                {
+                    $any[] = "(i.title LIKE ? ESCAPE '!' OR i.tags LIKE ? ESCAPE '!' OR i.description LIKE ? ESCAPE '!')";
+                    $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $w) . '%';
+                    array_push($args, $like, $like, $like);
+                }
+                $sql .= ' AND (' . implode(' OR ', $any) . ')';
+            }
+            $order = $rules['order'];
+        }
+        $rows = $this->db->All($sql . ' LIMIT 5000', $args);
+        $seed = (int)$c['id'];
+        $key = match ($order) {
+            'newest' => fn($r) => [-(int)$r['published'], (int)$r['id']],
+            'oldest' => fn($r) => [(int)$r['published'], (int)$r['id']],
+            'shuffle' => fn($r) => [crc32($seed . ':' . $r['id']), 0],
+            default => fn($r) => [(int)$r['source_id'] === (int)($c['source_id'] ?? 0) ? 0 : 1, (int)$r['ord'], -(int)$r['published']],
+        };
+        usort($rows, function ($a, $b) use ($key) {
+            $x = [$a['at'] === null ? 0 : 1, (int)$a['at']];
+            $y = [$b['at'] === null ? 0 : 1, (int)$b['at']];
+            return $x <=> $y ?: $key($a) <=> $key($b);
+        });
+        return array_map(fn($r) => ['id' => (int)$r['id'], 'duration' => (int)$r['duration']], $rows);
+    }
+
+    // endregion
+
+    // region watching
+
+    /**
+     * The guide: every channel on the TV with its slots between $from and $from + $hours, and what's on now. Slots of
+     * items that were hidden since (or are adult while it's off) aren't listed: the channel shows its break there.
+     */
+    public function Guide(?int $from = null, int $hours = 3): array
+    {
+        $this->Plan();
+        $from ??= intdiv($this->now, 1800) * 1800;
+        $to = $from + max(1, min(12, $hours)) * 3600;
+        $channels = array_values(array_filter($this->All(), fn($c) => $c['enabled']));
+        $slots = [];
+        foreach ($this->db->All('SELECT sc.channel_id, sc.starts_at, sc.ends_at, sc.length AS slot_length, ' . Catalog::COLS . ' FROM schedule sc JOIN items i ON i.id = sc.item_id
+            JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id WHERE ' . Catalog::Filter($this->adult) . ' AND sc.ends_at > ? AND sc.starts_at < ? ORDER BY sc.starts_at',
+            [$from, $to]) as $r)
+            $slots[(int)$r['channel_id']][] = $this->SlotView($r);
+        $live = $this->LiveItems();
+        $out = [];
+        foreach ($channels as $c)
+        {
+            $l = $live[$c['id']] ?? null;
+            if ($c['kind'] === 'live' && $l === null)
+                continue;
+            $out[] = $c + ['live' => $l, 'slots' => $l !== null && $c['kind'] === 'live' ? [] : ($slots[$c['id']] ?? [])];
+        }
+        return ['channels' => $out, 'from' => $from, 'to' => $to, 'now' => $this->now, 'hours' => $this->Hours()];
+    }
+
+    /**
+     * Tuning in: the channel with what's on now (its play, and where it is: `startsAt`), the next few, and how to keep
+     * to the clock (mode, ads). An Archive film is played from its MP4 when it has one (a <video> can start anywhere).
+     */
+    public function Tune(int $number): array
+    {
+        $this->Plan();
+        $row = $this->db->Value('SELECT id FROM channels WHERE number = ?', [$number]);
+        $c = $row === null ? null : $this->Get((int)$row);
+        if ($c === null || !$c['enabled'])
+            throw new SourceError('There\'s no channel ' . $number . '.');
+        $all = array_values(array_filter($this->All(), fn($x) => $x['enabled']));
+        $numbers = array_column($all, 'number');
+        $i = array_search($number, $numbers, true);
+        $live = $this->LiveItems()[$c['id']] ?? null;
+        $slots = [];
+        if ($live === null)
+            foreach ($this->db->All('SELECT sc.starts_at, sc.ends_at, sc.length AS slot_length, ' . Catalog::COLS . ', i.stream FROM schedule sc JOIN items i ON i.id = sc.item_id
+                JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id WHERE ' . Catalog::Filter($this->adult) . ' AND sc.channel_id = ? AND sc.ends_at > ? ORDER BY sc.starts_at LIMIT 6',
+                [$c['id'], $this->now]) as $n => $r)
+                $slots[] = $this->SlotView($r) + ($n < 2 ? ['play' => $this->Playable($r), 'description' => mb_substr($r['description'], 0, 600)] : []);
+        $now = $slots && $slots[0]['startsAt'] <= $this->now ? array_shift($slots) : null;
+        return [
+            'channel' => $c,
+            'live' => $live,
+            'now' => $now,
+            'next' => $slots,
+            'serverTime' => $this->now,
+            'mode' => $this->Mode(),
+            'ads' => $this->Ads(),
+            'prev' => $i === false ? null : $numbers[($i - 1 + count($numbers)) % count($numbers)],
+            'nextChannel' => $i === false ? null : $numbers[($i + 1) % count($numbers)],
+            'numbers' => $numbers,
+        ];
+    }
+
+    /** channel id => the live stream it shows now (a live source's stream, an IPTV entry), as a card with its play. */
+    private function LiveItems(): array
+    {
+        $out = [];
+        foreach ($this->db->All('SELECT c.id AS channel_id, c.kind AS channel_kind, c.rules, ' . Catalog::COLS . ' FROM channels c JOIN items i ON i.source_id = c.source_id
+            JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id WHERE ' . Catalog::Filter($this->adult) . " AND i.type = 'live' AND c.kind IN ('source', 'live')") as $r)
+        {
+            $ext = (json_decode($r['rules'], true) ?: [])['ext'] ?? null;
+            if ($r['channel_kind'] === 'live' ? $r['ext_id'] !== $ext : $r['ext_id'] !== 'live')
+                continue;
+            $out[(int)$r['channel_id']] = $this->catalog->Card($r) + ['play' => json_decode($r['play'], true)];
+        }
+        return $out;
+    }
+
+    private function SlotView(array $r): array
+    {
+        return $this->catalog->Card($r) + ['startsAt' => (int)$r['starts_at'], 'endsAt' => (int)$r['ends_at'], 'length' => (int)$r['slot_length'],
+            'channelId' => isset($r['channel_id']) ? (int)$r['channel_id'] : null];
+    }
+
+    /** How the TV plays an item: as the catalogue would, except an Archive film from its MP4 (looked up once, kept in `stream`). */
+    private function Playable(array $r): array
+    {
+        $play = json_decode($r['play'], true) ?: [];
+        if ($r['source_kind'] !== 'archive')
+            return $play;
+        $stream = (string)($r['stream'] ?? '');
+        if ($stream === '')
+        {
+            try
+            {
+                $f = Archive::File((string)$r['ext_id']);
+            }
+            catch (SourceError)
+            {
+                return $play;
+            }
+            $stream = $f['url'] ?? '-';
+            $this->db->Exec('UPDATE items SET stream = ? WHERE id = ?', [$stream, $r['id']]);
+            if ($f !== null && $f['seconds'] >= 30)
+                $this->db->Exec('UPDATE items SET duration = ? WHERE id = ?', [$f['seconds'], $r['id']]);
+        }
+        return $stream !== '-' ? ['kind' => 'file', 'url' => $stream, 'fallback' => $play] : $play;
+    }
+
+    // endregion
+}

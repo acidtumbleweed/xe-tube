@@ -297,7 +297,8 @@ final class Sources
                     INSERT INTO items (source_id, ext_id, type, title, description, thumb, play, duration, published, category, tags, adult, ord, seen_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (source_id, ext_id) DO UPDATE SET type = excluded.type, title = excluded.title,
-                        description = excluded.description, thumb = excluded.thumb, play = excluded.play, duration = excluded.duration,
+                        description = excluded.description, thumb = excluded.thumb, play = excluded.play,
+                        duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE items.duration END,
                         published = CASE WHEN excluded.published > 0 THEN excluded.published ELSE items.published END,
                         category = excluded.category, tags = excluded.tags, adult = excluded.adult, ord = excluded.ord, seen_at = excluded.seen_at
                     SQL, [$s['id'], $ext, $it['type'] === 'live' ? 'live' : 'video', mb_substr(trim((string)$it['title']), 0, 300) ?: 'Untitled',
@@ -314,8 +315,9 @@ final class Sources
                     DELETE FROM items WHERE id IN (
                         SELECT i.id FROM items i LEFT JOIN marks m ON m.item_id = i.id
                         WHERE i.source_id = ? AND i.ord >= ? AND m.item_id IS NULL
+                            AND i.id NOT IN (SELECT item_id FROM schedule WHERE ends_at > ?)
                         ORDER BY i.published DESC, i.id DESC LIMIT -1 OFFSET ?)
-                    SQL, [$sid, self::UNSEEN, self::KEEP]);
+                    SQL, [$sid, self::UNSEEN, $now, self::KEEP]);
                 // What's left of them goes behind what's offered now, in its old order.
                 $db->Exec('UPDATE items SET ord = ord - ? + CASE WHEN ord - ? < 1000 THEN 1000 ELSE 0 END WHERE source_id = ? AND ord >= ?',
                     [self::UNSEEN, self::UNSEEN, $sid, self::UNSEEN]);

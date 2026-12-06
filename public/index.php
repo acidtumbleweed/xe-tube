@@ -11,6 +11,9 @@
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
  *        /api/sources/{id}/refresh, /api/sources/restore, /api/marks/{id} {action}, /api/progress/{id} {position, length},
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
+ *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
+ *   POST /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
+ *        enabled?, sources?, categories?, words?, order?}, /api/tv/channels/{id}/remove, /api/tv/rebuild
  *   POSTs need header X-Xe-Tube: 1 and a local Host. Answers are JSON; errors {error: message}.
  *
  * Outside phpxe-desktop (php -S, for working on the page), XETUBE_DATA picks the data folder.
@@ -27,6 +30,7 @@ use XeTube\Settings;
 use XeTube\SourceError;
 use XeTube\Sources;
 use XeTube\Taste;
+use XeTube\Tv;
 
 // php -S (working on the page): files under public/ are served as they are.
 if (PHP_SAPI === 'cli-server' && ($file = realpath(__DIR__ . parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))) !== false
@@ -57,6 +61,7 @@ $taste = new Taste($db);
 $settings = new Settings($db, $taste);
 $sources->InstallLineup();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
+$tv = fn() => new Tv($db, $catalog(), $settings->Adult());
 $route = fn(string $re) => preg_match($re, $path, $m) ? $m[1] : null;
 
 if ($method === 'GET' || $method === 'HEAD')
@@ -99,6 +104,17 @@ if ($method === 'GET' || $method === 'HEAD')
                 json_out(['due' => $sources->Due()]);
             case $path === '/api/settings':
                 json_out(['settings' => $settings->All(), 'categories' => Categories::List(true)]);
+            case $path === '/api/tv':
+                session_write_close();
+                json_out($tv()->Guide(isset($_GET['from']) ? (int)$_GET['from'] : null, (int)($_GET['hours'] ?? 3)));
+            case $path === '/api/tv/channels':
+                $t = $tv();
+                $t->Sync();
+                json_out(['channels' => $t->All(), 'orders' => Tv::ORDERS, 'categories' => Categories::List($settings->Adult()),
+                    'sources' => array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name']], array_values(array_filter($sources->All(), fn($s) => $settings->Adult() || !$s['adult'])))]);
+            case ($n = $route('~^/api/tv/(\d+)$~')) !== null:
+                session_write_close();
+                json_out($tv()->Tune((int)$n));
         }
     }
     catch (SourceError $e)
@@ -153,7 +169,21 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
                 $taste->Progress((int)$id, (float)($b['position'] ?? 0), (float)($b['length'] ?? 0));
                 json_out(['ok' => true]);
             case $path === '/api/settings':
-                json_out(['settings' => $settings->Save($b)]);
+                $out = $settings->Save($b);
+                // What's planned follows: how far ahead, the breaks, and what may be shown.
+                if (array_intersect_key($b, array_flip(['tv_hours', 'tv_ads', 'adult'])))
+                    $tv()->Rebuild();
+                json_out(['settings' => $out]);
+            case $path === '/api/tv/channels/add':
+                json_out(['channel' => $tv()->Create($b)]);
+            case ($id = $route('~^/api/tv/channels/(\d+)$~')) !== null:
+                json_out(['channel' => $tv()->Update((int)$id, array_intersect_key($b, array_flip(['name', 'number', 'enabled', 'sources', 'categories', 'words', 'order'])))]);
+            case ($id = $route('~^/api/tv/channels/(\d+)/remove$~')) !== null:
+                $tv()->Remove((int)$id);
+                json_out(['ok' => true]);
+            case $path === '/api/tv/rebuild':
+                $tv()->Rebuild();
+                json_out(['ok' => true]);
             case $path === '/api/forget':
                 $taste->Forget();
                 json_out(['ok' => true]);

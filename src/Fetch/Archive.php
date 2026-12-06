@@ -3,6 +3,7 @@
 namespace XeTube\Fetch;
 
 use XeTube\Http;
+use XeTube\Duration;
 use XeTube\SourceError;
 
 /**
@@ -49,7 +50,7 @@ final class Archive
                 'description' => self::Text($description),
                 'thumb' => "https://archive.org/services/img/$id",
                 'play' => ['kind' => 'iframe', 'url' => "https://archive.org/embed/$id"],
-                'duration' => 0,
+                'duration' => Duration::Parse($d['runtime'] ?? ''),
                 'published' => $year ? (int)gmmktime(0, 0, 0, 1, 1, $year) : (int)strtotime((string)($d['publicdate'] ?? '')),
                 'labels' => array_map('strval', $subjects),
                 'tags' => implode(' ', array_map('strval', array_slice($subjects, 0, 12))),
@@ -63,9 +64,56 @@ final class Archive
     {
         $q = isset($config['collection']) ? 'collection:' . $config['collection'] : '(' . (string)($config['query'] ?? '') . ')';
         $q .= ' AND mediatype:movies';
-        $params = ['q' => $q, 'fl' => ['identifier', 'title', 'description', 'year', 'subject', 'publicdate'],
+        $params = ['q' => $q, 'fl' => ['identifier', 'title', 'description', 'year', 'subject', 'publicdate', 'runtime'],
             'sort' => [($config['sort'] ?? 'popular') === 'newest' ? 'publicdate desc' : 'downloads desc'], 'rows' => $rows, 'page' => 1, 'output' => 'json'];
         return Http::Json(self::API . '?' . preg_replace('~%5B\d+%5D~', '%5B%5D', http_build_query($params)));
+    }
+
+    /**
+     * An item's playable file, for the TV (a <video> can start at any second and says where it is; the embed can't):
+     * {url, seconds} of its best MP4 (h.264 first, then the 512 kb copy, then any .mp4), or null when it has none.
+     */
+    public static function File(string $id): ?array
+    {
+        if (!preg_match('~^[\w.\-]+$~', $id))
+            return null;
+        $files = Http::Json('https://archive.org/metadata/' . rawurlencode($id) . '/files')['result'] ?? [];
+        $best = null;
+        $rank = 0;
+        foreach (is_array($files) ? $files : [] as $f)
+        {
+            $name = (string)($f['name'] ?? '');
+            if (!str_ends_with(strtolower($name), '.mp4') || str_contains($name, '/'))
+                continue;
+            $r = match ((string)($f['format'] ?? '')) { 'h.264' => 3, 'MPEG4' => 2, '512Kb MPEG4' => 2, default => 1 };
+            if ($r > $rank)
+            {
+                $rank = $r;
+                $best = ['url' => 'https://archive.org/download/' . rawurlencode($id) . '/' . rawurlencode($name), 'seconds' => Duration::Parse($f['length'] ?? 0)];
+            }
+        }
+        return $best;
+    }
+
+    /**
+     * Film and TV collections the Archive finds for words: [{collection, name, items, about}], most downloaded first.
+     */
+    public static function SearchCollections(string $q, int $limit = 10): array
+    {
+        $params = ['q' => '(' . $q . ') AND mediatype:collection', 'fl' => ['identifier', 'title', 'description', 'item_count'],
+            'sort' => ['downloads desc'], 'rows' => $limit, 'page' => 1, 'output' => 'json'];
+        $r = Http::Json(self::API . '?' . preg_replace('~%5B\d+%5D~', '%5B%5D', http_build_query($params)));
+        $out = [];
+        foreach ($r['response']['docs'] ?? [] as $d)
+        {
+            $id = (string)($d['identifier'] ?? '');
+            if (!preg_match('~^[\w.\-]+$~', $id))
+                continue;
+            $about = is_array($d['description'] ?? null) ? implode(' ', $d['description']) : (string)($d['description'] ?? '');
+            $out[] = ['collection' => $id, 'name' => self::Text(is_array($d['title'] ?? null) ? $d['title'][0] : (string)($d['title'] ?? $id)),
+                'items' => (int)($d['item_count'] ?? 0), 'about' => mb_substr(self::Text($about), 0, 200)];
+        }
+        return $out;
     }
 
     /** A collection's own title (its metadata), else its identifier. */

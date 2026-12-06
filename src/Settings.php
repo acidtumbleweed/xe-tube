@@ -35,12 +35,17 @@ final class Settings
             'refreshChoices' => self::REFRESH_CHOICES,
             'favorites' => $this->taste->Favorites(),
             'onboarded' => (bool)$this->db->Setting('onboarded', false),
+            'tvHours' => (int)$this->db->Setting('tv_hours', Tv::DEFAULT_HOURS),
+            'tvHoursChoices' => Tv::HOURS,
+            'tvAds' => (int)$this->db->Setting('tv_ads', Tv::DEFAULT_ADS),
+            'tvAdsChoices' => Tv::ADS,
+            'tvMode' => (string)$this->db->Setting('tv_mode', 'absorb'),
         ];
     }
 
     /**
-     * $f: adult (+ confirm_age = true to turn it on), hidden_categories, refresh_hours, favorites, onboarded. Only the
-     * keys given change.
+     * $f: adult (+ confirm_age = true to turn it on), hidden_categories, refresh_hours, favorites, onboarded, tv_hours,
+     * tv_ads, tv_mode. Only the keys given change.
      */
     public function Save(array $f): array
     {
@@ -62,6 +67,19 @@ final class Settings
         }
         if (array_key_exists('favorites', $f))
             $this->taste->SetFavorites((array)$f['favorites']);
+        foreach (['tv_hours' => Tv::HOURS, 'tv_ads' => Tv::ADS] as $key => $choices)
+            if (array_key_exists($key, $f))
+            {
+                if (!in_array((int)$f[$key], $choices, true))
+                    throw new SourceError('Pick from the list.');
+                $this->db->SetSetting($key, (int)$f[$key]);
+            }
+        if (array_key_exists('tv_mode', $f))
+        {
+            if (!in_array($f['tv_mode'], Tv::MODES, true))
+                throw new SourceError('Pick from the list.');
+            $this->db->SetSetting('tv_mode', $f['tv_mode']);
+        }
         if (array_key_exists('onboarded', $f))
             $this->db->SetSetting('onboarded', (bool)$f['onboarded']);
         return $this->All();

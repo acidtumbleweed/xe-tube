@@ -2,6 +2,7 @@
 
 namespace XeTube\Fetch;
 
+use XeTube\Duration;
 use XeTube\SourceError;
 
 /**
@@ -69,7 +70,7 @@ final class Folder
                 'description' => $rel,
                 'thumb' => '',
                 'play' => ['kind' => 'local', 'path' => $r],
-                'duration' => 0,
+                'duration' => in_array($ext, ['mp4', 'm4v', 'mov'], true) ? Duration::Mp4($path) : 0,
                 'published' => (int)@filemtime($path),
                 'labels' => array_reverse($folders),
                 'tags' => implode(' ', $folders),

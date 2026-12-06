@@ -47,6 +47,9 @@ final class Taste
         $this->db->Exec('INSERT INTO marks (item_id, watched_at, position, length) VALUES (?, ?, ?, ?)
             ON CONFLICT (item_id) DO UPDATE SET watched_at = excluded.watched_at, position = excluded.position, length = excluded.length',
             [$item, time(), max(0.0, $position), max(0.0, $length)]);
+        // The player knows how long it really runs: the TV schedules it with that from now on.
+        if ($length >= 30)
+            $this->db->Exec("UPDATE items SET duration = ? WHERE id = ? AND type = 'video' AND ABS(duration - ?) > 5", [(int)round($length), $item, (int)round($length)]);
     }
 
     public function MarkOf(int $item): array

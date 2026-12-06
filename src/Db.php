@@ -13,10 +13,16 @@ namespace XeTube;
  *            place in the source's own order: newest, most popular, playlist order; 1000+ = no longer offered)
  *   marks    what you did with an item (watched, position, liked -1/0/1, hidden): your taste is read from these
  *   settings key → JSON
+ *   channels the TV's channels: one per source (kind source; m3u entries kind live, rules {source, ext}) made by
+ *            `Tv::Sync`, and mixes the person or the assistant made (kind mix, rules {sources, categories, words, order});
+ *            enabled 0 = taken off the TV (an automatic one stays off)
+ *   schedule what each channel shows when (starts_at → ends_at = the slot, length = the programme's own running time;
+ *            the rest of the slot is its break)
+ *   aired    when each channel last put each item on (reruns come round least recently aired first)
  */
 final class Db
 {
-    public const VERSION = 1;
+    public const VERSION = 2;
     private \SQLite3 $db;
 
     public function __construct(string $file)
@@ -85,6 +91,40 @@ final class Db
                     hidden INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                SQL);
+        }
+        if ($have < 2)
+        {
+            $this->db->exec(<<<SQL
+                ALTER TABLE items ADD COLUMN stream TEXT NOT NULL DEFAULT '';
+                CREATE TABLE IF NOT EXISTS channels (
+                    id INTEGER PRIMARY KEY,
+                    number INTEGER NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    source_id INTEGER REFERENCES sources(id) ON DELETE CASCADE,
+                    rules TEXT NOT NULL DEFAULT '{}',
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    made_by TEXT NOT NULL DEFAULT 'auto',
+                    created_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS channels_source ON channels (source_id);
+                CREATE TABLE IF NOT EXISTS schedule (
+                    id INTEGER PRIMARY KEY,
+                    channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+                    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+                    starts_at INTEGER NOT NULL,
+                    ends_at INTEGER NOT NULL,
+                    length INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS schedule_channel ON schedule (channel_id, starts_at);
+                CREATE INDEX IF NOT EXISTS schedule_item ON schedule (item_id);
+                CREATE TABLE IF NOT EXISTS aired (
+                    channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+                    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+                    at INTEGER NOT NULL,
+                    PRIMARY KEY (channel_id, item_id)
+                );
                 SQL);
         }
         $this->db->exec('PRAGMA user_version = ' . self::VERSION);
