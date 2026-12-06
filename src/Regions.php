@@ -71,6 +71,12 @@ final class Regions
         return self::Map()[$code][1] ?? 'xx';
     }
 
+    /** Every country code in a region (both "uk" and "gb" for Europe). */
+    public static function Codes(string $region): array
+    {
+        return array_keys(array_filter(self::Map(), fn($v) => $v[1] === $region));
+    }
+
     /** The country's flag (regional indicator letters), '' for no code. */
     public static function Flag(string $code): string
     {

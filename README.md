@@ -108,6 +108,10 @@ category, playlist and name, and by **status**. Each stream shows what its list 
 **Blocked here** (refused: kept to its country, or a login) or **Off the air**. Checks are kept for a day, by address,
 so reading the list again keeps them; **Hide blocked and off-air** and **Only ones that played here** use them.
 
+A playlist's own page and a category's live channels have the same bar: **region**, **country**, **status** and
+**sort** (as listed, by country, or playing here first), plus **Check shown streams** for the tiles loaded. Each tile shows
+its country and what's known about it. The choice stays for the next playlist page; **Show all** clears it.
+
 Going through a playlist's page instead (Browse, or its source page): every stream has a **Guide** box on its tile. Tick
 it and it's a channel after your last one; untick it and it's gone. Space or Enter ticks it from the keys.
 

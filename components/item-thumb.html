@@ -2,6 +2,8 @@
     <div class="ph">{it[ph]}</div>
     <if cond="{it[thumb]}"><img src="{it[thumb]}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></if>
     <if cond="{it[live]}"><span class="badge">LIVE</span></if>
+    <if cond="{it[state]}"><span class="stream-state" data-state="{it[state][key]}">{it[state][label]}</span><else /><if cond="{it[guide]}"><span class="stream-state" data-state=""></span></if></if>
+    <if cond="{it[place]}"><span class="stream-place" title="{it[place][name]}">{it[place][flag]} {it[place][code]}</span></if>
     <if cond="{it[dur]}"><span class="dur">{it[dur]}</span></if>
     <if cond="{it[pct]}" gt="0"><span class="bar"><i style="width:{it[pct]}%"></i></span></if>
 </div>

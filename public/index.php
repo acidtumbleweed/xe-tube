@@ -72,6 +72,7 @@ $taste = new Taste($db);
 $settings = new Settings($db, $taste);
 $sources->InstallLineup();
 $sources->SortAgain();
+$sources->ReadPlaylistsAgain();
 $shows = new Shows($db);
 $shows->EnsureTagged();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());

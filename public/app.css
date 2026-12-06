@@ -822,3 +822,14 @@ a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 
 .guide-box:hover { border-color: #fff; }
 .guide-box:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .guide-box.busy { opacity: .6; pointer-events: none; }
+
+/* Over a page of playlist streams: region, country, status, sort. On tiles: country and status. */
+.live-bar { flex-wrap: wrap; gap: 8px; margin: 0 0 14px; align-items: center; }
+.stream-place { position: absolute; left: 8px; bottom: 8px; padding: 1px 6px; border-radius: 4px; background: rgb(4 7 13 / .8); font-size: 12px; font-weight: 600; }
+.stream-state { position: absolute; right: 8px; bottom: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgb(4 7 13 / .85); border: 1px solid rgb(255 255 255 / .3); }
+.stream-state:empty { display: none; }
+.stream-state[data-state="online"] { border-color: #2e9d5b; color: #5fd38f; }
+.stream-state[data-state="blocked"], .stream-state[data-state="geo"] { border-color: #c98a1b; color: #e7b04b; }
+.stream-state[data-state="offline"] { border-color: #b3443c; color: #f07a70; }
+.stream-state[data-state="checking"] { opacity: .75; }

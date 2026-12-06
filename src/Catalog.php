@@ -36,8 +36,83 @@ final class Catalog
         return $w;
     }
 
+    /** Live channels a category page lists. */
+    public const LIVE_MAX = 300;
     public const FROM = 'FROM items i JOIN sources s ON s.id = i.source_id LEFT JOIN marks m ON m.item_id = i.id';
+
+    // region live streams: filters
+
+    /** Playlist streams with what was found when they were checked from here (`Tv::CheckStreams`); one ? = since when. */
+    private const CHECKS = " LEFT JOIN stream_checks sc ON i.type = 'live' AND sc.url = json_extract(i.play, '$.url') AND sc.checked_at > ?";
+    public const LIVE_STATUS = ['' => 'Any status', 'ok' => 'Hide blocked and off-air', 'online' => 'Only ones that played here'];
+    public const LIVE_SORTS = ['' => 'As listed', 'country' => 'By country', 'status' => 'Playing here first'];
+
+    /** A page's live filter from its query: region, country, status, sort (anything else = none). */
+    public static function LiveFilter(array $q): array
+    {
+        $f = ['region' => (string)($q['region'] ?? ''), 'country' => Regions::Code((string)($q['country'] ?? '')),
+            'status' => (string)($q['status'] ?? ''), 'sort' => (string)($q['sort'] ?? '')];
+        if (!isset(Regions::NAMES[$f['region']]))
+            $f['region'] = '';
+        if (!isset(self::LIVE_STATUS[$f['status']]))
+            $f['status'] = '';
+        if (!isset(self::LIVE_SORTS[$f['sort']]))
+            $f['sort'] = '';
+        return $f;
+    }
+
+    /** [where (videos always pass), args, order] for a live filter. */
+    private static function LiveSql(array $f): array
+    {
+        $country = "IFNULL(json_extract(i.play, '$.country'), '')";
+        $w = [];
+        $args = [];
+        if ($f['country'] !== '')
+        {
+            $w[] = "$country = ?";
+            $args[] = $f['country'];
+        }
+        elseif ($f['region'] !== '')
+        {
+            $known = $f['region'] === 'xx' ? array_merge(...array_map([Regions::class, 'Codes'], array_keys(Regions::NAMES))) : Regions::Codes($f['region']);
+            $list = implode(',', array_map(fn($c) => "'$c'", $known)) ?: "''";
+            $w[] = $f['region'] === 'xx' ? "$country NOT IN ($list)" : "$country IN ($list)";
+        }
+        if ($f['status'] === 'ok')
+            $w[] = "NOT (IFNULL(sc.status, '') IN ('blocked', 'offline') OR (sc.status IS NULL AND IFNULL(json_extract(i.play, '$.geo'), 0)))";
+        elseif ($f['status'] === 'online')
+            $w[] = "sc.status = 'online'";
+        $where = $w ? " AND (i.type <> 'live' OR (" . implode(' AND ', $w) . '))' : '';
+        $order = match ($f['sort']) {
+            'country' => "$country = '', $country, i.title COLLATE NOCASE, ",
+            'status' => "CASE WHEN sc.status = 'online' THEN 0 WHEN sc.status IS NULL AND NOT IFNULL(json_extract(i.play, '$.geo'), 0) THEN 1 WHEN sc.status IS NULL THEN 2 WHEN sc.status = 'blocked' THEN 3 ELSE 4 END, ",
+            default => '',
+        };
+        return [$where, $args, $order];
+    }
+
+    /** What a page's streams could be filtered by: regions and countries with how many each. */
+    private function LiveFacets(string $scope, array $args): array
+    {
+        $countries = [];
+        foreach ($this->db->All("SELECT IFNULL(json_extract(i.play, '$.country'), '') AS c, COUNT(*) AS n " . self::FROM . ' WHERE ' . $this->Where() . " AND i.type = 'live' AND $scope GROUP BY c", $args) as $r)
+            $countries[$r['c']] = (int)$r['n'];
+        $regions = [];
+        foreach ($countries as $c => $n)
+            $regions[$c === '' ? 'xx' : Regions::Region($c)] = ($regions[$c === '' ? 'xx' : Regions::Region($c)] ?? 0) + $n;
+        unset($countries['']);
+        return ['regions' => $regions, 'countries' => $countries, 'total' => array_sum($regions)];
+    }
+
+    private static function Fresh(): int
+    {
+        return time() - Tv::CHECK_FRESH;
+    }
+
+    // endregion
+
     public const COLS = 'i.*, s.name AS source_name, s.kind AS source_kind, m.position, m.length, m.liked, m.watched_at';
+    private const COLS_CHECKED = self::COLS . ', sc.status AS check_status';
 
     /** The categories the page lists (adult only while it's on), with how many items each has. */
     public function Categories(): array
@@ -78,7 +153,7 @@ final class Catalog
     }
 
     /** One category: its live channels, then its videos (sources taking turns), a page at a time. */
-    public function Category(string $slug, int $page = 0): array
+    public function Category(string $slug, int $page = 0, array $live = []): array
     {
         if (!Categories::Exists($slug) || ($slug === Categories::ADULT && !$this->adult))
             throw new SourceError('There\'s no such category.');
@@ -89,12 +164,16 @@ final class Catalog
         foreach ($this->db->All('SELECT s.id, s.name, COUNT(*) AS n ' . self::FROM . ' WHERE ' . $this->Where() . " AND $in GROUP BY s.id ORDER BY s.name COLLATE NOCASE", $members) as $s)
             $sources[] = ['id' => (int)$s['id'], 'name' => $s['name'], 'count' => (int)$s['n']];
         $videos = $this->Mixed($members, $affinity, self::PAGE + 1, $page * self::PAGE, false);
+        $live = self::LiveFilter($live);
+        [$lw, $la, $lo] = self::LiveSql($live);
         return [
             'slug' => $slug,
             'title' => Categories::Label($slug),
             'icon' => Categories::ALL[$slug][1],
-            'live' => $page === 0 ? $this->Cards($this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where()
-                . " AND i.type = 'live' AND $in ORDER BY s.name COLLATE NOCASE, i.ord LIMIT 200", $members)) : [],
+            'live' => $page === 0 ? $this->Cards($this->db->All('SELECT ' . self::COLS_CHECKED . ' ' . self::FROM . self::CHECKS . ' WHERE ' . $this->Where()
+                . " AND i.type = 'live' AND $in $lw ORDER BY $lo s.name COLLATE NOCASE, i.ord LIMIT " . self::LIVE_MAX, [self::Fresh(), ...$members, ...$la])) : [],
+            'liveFilter' => $live,
+            'facets' => $page === 0 && $this->db->Value("SELECT 1 FROM items i JOIN sources s ON s.id = i.source_id WHERE s.kind = 'm3u' AND i.type = 'live' AND $in LIMIT 1", $members) ? $this->LiveFacets($in, $members) : null,
             'items' => array_slice($videos, 0, self::PAGE),
             'more' => count($videos) > self::PAGE,
             'page' => $page,
@@ -115,16 +194,19 @@ final class Catalog
         return ['groups' => $groups];
     }
 
-    /** One source's own page: everything it offers, in its order. */
-    public function Source(int $id, int $page = 0): array
+    /** One source's own page: everything it offers, in its order; a playlist's streams filtered and sorted by $live. */
+    public function Source(int $id, int $page = 0, array $live = []): array
     {
         $s = $this->db->One('SELECT * FROM sources WHERE id = ?', [$id]);
         if ($s === null || (!$this->adult && (int)$s['adult'] === 1))
             throw new SourceError('There\'s no such source.');
-        $rows = $this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where() . ' AND s.id = ? AND i.type <> \'episode\' ORDER BY i.type = \'live\' DESC, i.ord, i.published DESC LIMIT ? OFFSET ?',
-            [$id, self::PAGE + 1, $page * self::PAGE]);
+        $live = self::LiveFilter($live);
+        [$where, $args, $order] = self::LiveSql($live);
+        $rows = $this->db->All('SELECT ' . self::COLS_CHECKED . ' ' . self::FROM . self::CHECKS . ' WHERE ' . $this->Where() . " AND s.id = ? AND i.type <> 'episode' $where ORDER BY i.type = 'live' DESC, $order i.ord, i.published DESC LIMIT ? OFFSET ?",
+            [self::Fresh(), $id, ...$args, self::PAGE + 1, $page * self::PAGE]);
         return ['id' => $id, 'name' => $s['name'], 'kind' => $s['kind'], 'category' => $s['category'], 'address' => Sources::Address($s['kind'], json_decode($s['config'], true) ?: []),
-            'items' => $this->Cards(array_slice($rows, 0, self::PAGE)), 'more' => count($rows) > self::PAGE, 'page' => $page];
+            'items' => $this->Cards(array_slice($rows, 0, self::PAGE)), 'more' => count($rows) > self::PAGE, 'page' => $page,
+            'live' => $live, 'facets' => $s['kind'] === 'm3u' && $page === 0 ? $this->LiveFacets('s.id = ?', [$id]) : null];
     }
 
     /** Items whose title, source or tags hold every word. */
@@ -333,6 +415,9 @@ final class Catalog
             'episode' => isset($r['episode']) ? (int)$r['episode'] : null,
             'epTitle' => (string)($r['ep_title'] ?? ''),
             'extId' => (string)($r['ext_id'] ?? ''),
+            'country' => $r['type'] === 'live' ? (string)(json_decode((string)$r['play'], true)['country'] ?? '') : '',
+            'geo' => $r['type'] === 'live' && !empty(json_decode((string)$r['play'], true)['geo']),
+            'checked' => (string)($r['check_status'] ?? ''),
         ];
     }
 }

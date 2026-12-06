@@ -3,7 +3,12 @@
     <if cond="{chips}"><div class="chips spaced"><foreach collection="{chips}" as="s"><a class="chip" href="#/s/{s[id]}">{s[name]} <span class="muted">{s[count]}</span></a></foreach></div></if>
     <if cond="{live}">
         <h2 class="row-title section-title">Live channels</h2>
+        <if cond="{bar}"><live-bar bar="{bar}" /></if>
         <item-grid items="{live}" class="spaced" />
+    <elseif cond="{bar}" />
+        <h2 class="row-title section-title">Live channels</h2>
+        <live-bar bar="{bar}" />
+        <empty-state>No streams match.</empty-state>
     </if>
     <if cond="{items}">
         <if cond="{live}"><h2 class="row-title section-title">On demand</h2></if>

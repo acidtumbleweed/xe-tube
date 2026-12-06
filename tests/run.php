@@ -1051,6 +1051,37 @@ test('tv: streams checked from here (plays, blocked, off the air), kept by addre
     refused(fn() => $t->LiveGuide(999999, true), 'playlist');
 });
 
+test('live filters: a playlist page by region, country and status, sorted by country or what plays here', function () use (&$web) {
+    [$db, $ids, $tv] = tvStocked();
+    $m3u = "#EXTM3U\n";
+    foreach ([['Alpha', 'fr', ''], ['Bravo', 'us', ' [Geo-blocked]'], ['Charlie', 'uk', ''], ['Delta', 'jp', ''], ['Echo', '', '']] as $i => [$name, $cc, $mark])
+        $m3u .= "#EXTINF:-1 tvg-id=\"$name" . ($cc ? ".$cc" : '') . "\" group-title=\"News\",$name$mark\nhttps://tv.example/$i.m3u8\n";
+    $web = ['https://tv.example/list.m3u' => $m3u, 'https://tv.example/0.m3u8' => "#EXTM3U\n", 'https://tv.example/2.m3u8' => [403, '']];
+    $s = new Sources($db);
+    $sid = $s->Add('m3u', 'https://tv.example/list.m3u')['id'];
+    $s->Refresh($sid);
+    $cat = new Catalog($db, new Taste($db));
+    $titles = fn(array $f) => array_column($cat->Source($sid, 0, $f)['items'], 'title');
+    same(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'], $titles([]), 'all, as listed');
+    same(['Alpha', 'Charlie'], $titles(['region' => 'eu']), 'Europe');
+    same(['Charlie'], $titles(['country' => 'uk']), 'a country (uk = gb)');
+    same(['Echo'], $titles(['region' => 'xx']), 'no country = elsewhere');
+    $f = $cat->Source($sid)['facets'];
+    ksort($f['regions']);
+    same(['as' => 1, 'eu' => 2, 'na' => 1, 'xx' => 1], $f['regions'], 'regions counted');
+    same(5, $f['total'], 'every stream');
+    $items = array_column($cat->Source($sid)['items'], 'id', 'title');
+    $tv()->CheckStreams([$items['Alpha'], $items['Charlie']]);
+    same(['Alpha', 'Delta', 'Echo'], $titles(['status' => 'ok']), 'blocked and the list\'s geo-blocked left out');
+    same(['Alpha'], $titles(['status' => 'online']), 'only what played');
+    same(['Alpha', 'Delta', 'Echo', 'Bravo', 'Charlie'], $titles(['sort' => 'status']), 'plays here, unknown, geo-blocked, blocked');
+    same(['Alpha', 'Charlie', 'Delta', 'Bravo', 'Echo'], $titles(['sort' => 'country']), 'fr, gb, jp, us, none');
+    same(['region' => 'eu', 'country' => '', 'status' => '', 'sort' => ''], Catalog::LiveFilter(['region' => 'eu', 'country' => 'France', 'status' => 'nope', 'sort' => 'x; DROP']), 'unknown values dropped');
+    $card = array_column($cat->Source($sid)['items'], null, 'title');
+    same(['fr', 'online', false], [$card['Alpha']['country'], $card['Alpha']['checked'], $card['Alpha']['geo']], 'tiles carry them');
+    ok($card['Bravo']['geo'], 'geo on its tile');
+});
+
 test('tv: renumber every channel by category, kind or name; off ones last', function () {
     [$db, $ids, $tv] = tvStocked();
     $t = $tv();

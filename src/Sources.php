@@ -437,6 +437,17 @@ final class Sources
     }
 
     /** Once after the categories changed (`Categories::VERSION`): every source's items are sorted again, from what's stored. */
+    /** Playlists read before entries carried their country and marks: read again once (soon, by `Due`). */
+    public const PLAYLISTS_VERSION = 2;
+
+    public function ReadPlaylistsAgain(): void
+    {
+        if ((int)$this->db->Setting('playlists_version', 1) >= self::PLAYLISTS_VERSION)
+            return;
+        $this->db->Exec("UPDATE sources SET refreshed_at = NULL WHERE kind = 'm3u'");
+        $this->db->SetSetting('playlists_version', self::PLAYLISTS_VERSION);
+    }
+
     public function SortAgain(): void
     {
         if ((int)$this->db->Setting('categories_version', 1) >= Categories::VERSION)

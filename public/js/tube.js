@@ -115,7 +115,7 @@ main.addEventListener('click', async (e) => {
     strip.scrollBy({ left: Number(b.dataset.scroll) * strip.clientWidth * 0.85, behavior: 'smooth' });
     return;
   }
-  const box = e.target.closest('[data-guide]');
+  const box = e.target.closest('[data-guide-box]');
   if (box) {
     e.preventDefault();
     e.stopPropagation();
@@ -134,13 +134,96 @@ main.addEventListener('click', async (e) => {
   }
 });
 
+// Asks streams whether they answer from here: six requests at a time, each about a few streams (`Tv::CheckStreams`).
+// $list() = [{id, tag (gets data-state/-lp-state + its label), done(status)}]; the button stops it while it runs.
+const STREAM_STATUS = { online: 'Plays here', blocked: 'Blocked here', offline: 'Off the air' };
+let checking = null;
+async function checkStreams(btn, progress, list, after = () => {}) {
+  if (checking) { checking.stop = true; return; }
+  const todo = list();
+  if (!todo.length) return;
+  const run = checking = { stop: false };
+  const label = btn.textContent;
+  const batches = [];
+  for (let i = 0; i < todo.length; i += 8) batches.push(todo.slice(i, i + 8));
+  let done = 0;
+  const tally = { online: 0, blocked: 0, offline: 0 };
+  const mark = (t, st, text) => { if ('lpState' in t.dataset) t.dataset.lpState = st; else t.dataset.state = st; t.textContent = text; };
+  btn.textContent = 'Stop checking';
+  progress.hidden = false;
+  const show = () => { progress.textContent = `Checked ${done} of ${todo.length}: ${tally.online} play here, ${tally.blocked} blocked, ${tally.offline} off the air.`; };
+  show();
+  const worker = async () => {
+    while (batches.length && !run.stop && btn.isConnected) {
+      const batch = batches.shift();
+      batch.forEach((x) => mark(x.tag, 'checking', 'Checking…'));
+      let r = {};
+      try { r = (await post('/api/tv/live/check', { items: batch.map((x) => Number(x.id)) })).status || {}; }
+      catch (err) { run.stop = true; toast(err.message, true); }
+      for (const x of batch) {
+        const st = r[x.id] || '';
+        mark(x.tag, st, STREAM_STATUS[st] || '');
+        x.done(st);
+        if (st) { tally[st]++; done++; }
+      }
+      show();
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  checking = null;
+  btn.textContent = label;
+  after();
+}
+
+// Pages of playlist streams (a source, a category): the live bar filters and sorts on the server; the choice is kept
+// (localStorage `xe-tube-live`) for the next such page.
+const LIVE_KEYS = ['region', 'country', 'status', 'sort'];
+function liveQuery() {
+  let f = {};
+  try { f = JSON.parse(localStorage.getItem('xe-tube-live') || '{}') || {}; } catch { f = {}; }
+  const q = new URLSearchParams();
+  for (const k of LIVE_KEYS) if (f[k]) q.set(k, f[k]);
+  return q.toString() ? '?' + q : '';
+}
+async function livePage(url) {
+  const el = await draw(url + liveQuery());
+  if (el) wireLiveBar(el, url);
+}
+function wireLiveBar(el, url) {
+  const bar = qs('[data-live-bar]', el);
+  if (!bar) return;
+  const pick = (k) => qs(`[data-lb="${k}"]`, bar);
+  const save = (f) => { try { localStorage.setItem('xe-tube-live', JSON.stringify(f)); } catch {} };
+  const redraw = async (focusKey) => {
+    const top = main.scrollTop;
+    const el2 = await draw(url + liveQuery());
+    if (!el2) return;
+    wireLiveBar(el2, url);
+    main.scrollTop = Math.min(top, main.scrollHeight);
+    if (focusKey) qs(`[data-lb="${focusKey}"]`, el2)?.focus();
+  };
+  for (const k of LIVE_KEYS) pick(k).onchange = () => {
+    const f = Object.fromEntries(LIVE_KEYS.map((x) => [x, pick(x).value]));
+    if (k === 'region' && f.country && pick('country').selectedOptions[0]?.dataset.region !== f.region && f.region) f.country = '';
+    if (k === 'country' && f.country) f.region = '';
+    save(f);
+    redraw(k).catch((err) => toast(err.message, true));
+  };
+  const clear = qs('[data-lb-clear]', bar);
+  if (clear) clear.onclick = () => { save({}); redraw().catch((err) => toast(err.message, true)); };
+  const btn = qs('[data-lb-check]', bar);
+  btn.onclick = () => checkStreams(btn, qs('[data-lb-progress]', bar), () => qsa('[data-guide-box]', main)
+    .filter((b) => b.closest('.card').getClientRects().length)
+    .map((b) => ({ id: b.dataset.guideBox, tag: qs('.stream-state', b.closest('.card')), done: () => {} })));
+}
+
 // A playlist stream's guide box: on puts it on the guide as a channel (after the last number), off takes it away. Space
 // or Enter on the box does the same, so a long list can be gone through with the keys.
 async function toggleGuide(box) {
   const on = !box.classList.contains('on');
   box.classList.add('busy');
   try {
-    const r = await post('/api/tv/live/guide', { item: Number(box.dataset.guide), on });
+    const r = await post('/api/tv/live/guide', { item: Number(box.dataset.guideBox), on });
     box.classList.toggle('on', r.on);
     box.setAttribute('aria-checked', String(r.on));
     box.title = r.on ? `On the guide as channel ${r.number}: click to take it off` : 'Put it on the guide as a channel';
@@ -149,7 +232,7 @@ async function toggleGuide(box) {
   box.classList.remove('busy');
 }
 main.addEventListener('keydown', (e) => {
-  const box = e.target.closest?.('[data-guide]');
+  const box = e.target.closest?.('[data-guide-box]');
   if (box && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); toggleGuide(box); }
 });
 
@@ -941,48 +1024,11 @@ async function livePick() {
     filter();
   };
   if (countrySel) countrySel.onchange = filter;
-  // Checks the streams shown, a few requests at a time (each asks the server about a handful); Stop ends it.
-  const STATUS = { online: 'Plays here', blocked: 'Blocked here', offline: 'Off the air' };
   const checkBtn = f('[data-lp-check]');
-  const progress = f('[data-lp-progress]');
-  let checking = null;
-  checkBtn.onclick = async () => {
-    if (checking) { checking.stop = true; return; }
-    const todo = shown();
-    if (!todo.length) return;
-    const run = checking = { stop: false };
-    const per = Number(box.box.querySelector('[data-live-pick]').dataset.checkMax || 4);
-    const batches = [];
-    for (let i = 0; i < todo.length; i += per) batches.push(todo.slice(i, i + per));
-    let done = 0;
-    const tally = { online: 0, blocked: 0, offline: 0 };
-    checkBtn.textContent = 'Stop checking';
-    progress.hidden = false;
-    const show = () => { progress.textContent = `Checked ${done} of ${todo.length}: ${tally.online} play here, ${tally.blocked} blocked, ${tally.offline} off the air.`; };
-    show();
-    const worker = async () => {
-      while (batches.length && !run.stop && box.box.isConnected) {
-        const batch = batches.shift();
-        batch.forEach((o) => { const t = qs('[data-lp-state]', o); t.dataset.lpState = 'checking'; t.textContent = 'Checking…'; });
-        let r = {};
-        try { r = (await post('/api/tv/live/check', { items: batch.map((o) => Number(o.querySelector('input').value)) })).status || {}; }
-        catch (err) { run.stop = true; toast(err.message, true); }
-        for (const o of batch) {
-          const st = r[o.querySelector('input').value] || '';
-          const t = qs('[data-lp-state]', o);
-          o.dataset.status = st;
-          t.dataset.lpState = st;
-          t.textContent = STATUS[st] || '';
-          if (st) { tally[st]++; done++; }
-        }
-        show();
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, worker));
-    checking = null;
-    checkBtn.textContent = 'Check shown streams';
-    if (f('[data-lp-status]').value) filter();
-  };
+  checkBtn.onclick = () => checkStreams(checkBtn, f('[data-lp-progress]'), () => shown().map((o) => ({
+    id: o.querySelector('input').value, tag: qs('[data-lp-state]', o),
+    done: (st) => { o.dataset.status = st; },
+  })), () => { if (f('[data-lp-status]').value) filter(); });
   f('[data-lp-list]').onchange = count;
   f('[data-lp-all]').onclick = () => { shown().slice(0, 500).forEach((o) => { o.querySelector('input').checked = true; }); count(); };
   f('[data-lp-none]').onclick = () => { opts.forEach((o) => { o.querySelector('input').checked = false; }); count(); };
@@ -1586,11 +1632,11 @@ async function route() {
     else if (page === 'tv' && arg) await tvView(Number(arg));
     else if (page === 'tv') await guideView();
     else if (page === 'channels') await channelsView();
-    else if (page === 'c') await draw('/view/category/' + encodeURIComponent(decodeURIComponent(arg)));
+    else if (page === 'c') await livePage('/view/category/' + encodeURIComponent(decodeURIComponent(arg)));
     else if (page === 'watch') await watchView(Number(arg));
     else if (page === 'show') await showView(Number(arg));
     else if (page === 'shows') await draw('/view/shows');
-    else if (page === 's') await draw('/view/source/' + Number(arg));
+    else if (page === 's') await livePage('/view/source/' + Number(arg));
     else if (page === 'search') await searchView(decodeURIComponent(arg));
     else if (page === 'sources') await sourcesView();
     else if (page === 'youtube') await youtubeView(decodeURIComponent(arg));

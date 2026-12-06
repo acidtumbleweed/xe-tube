@@ -39,9 +39,9 @@ final class Views
         return match ($m[1]) {
             'home' => $this->Render('view/home', $this->Home()),
             'categories' => $this->Render('view/categories', $this->Browse()),
-            'category' => $page > 0 ? $this->Render('view/more', $this->CategoryMore($arg, $page)) : $this->Render('view/category', $this->Category($arg)),
+            'category' => $page > 0 ? $this->Render('view/more', $this->CategoryMore($arg, $page)) : $this->Render('view/category', $this->Category($arg, $q)),
             'live' => $this->Render('view/live', $this->Live()),
-            'source' => $page > 0 ? $this->Render('view/more', $this->SourceMore((int)$arg, $page)) : $this->Render('view/source', $this->Source((int)$arg)),
+            'source' => $page > 0 ? $this->Render('view/more', $this->SourceMore((int)$arg, $page, $q)) : $this->Render('view/source', $this->Source((int)$arg, $q)),
             'search' => $this->Render('view/search', $this->Search((string)($q['q'] ?? ''))),
             'watch' => $this->Render('view/watch', $this->Watch((int)$arg)),
             'show' => isset($q['season']) ? $this->Render('view/show-season', $this->ShowSeason((int)$arg, (string)$q['season']))
@@ -150,7 +150,17 @@ final class Views
             'faded' => $it['watched'] && $it['progress'] < 0.05,
             'when' => $when,
             'meta' => implode(' · ', array_filter([$it['source'], $when])),
+            'place' => $live && ($it['country'] ?? '') !== '' ? ['flag' => Regions::Flag($it['country']), 'code' => strtoupper($it['country']), 'name' => Regions::Name($it['country'])] : null,
+            'state' => $live ? self::StreamState($it) : null,
         ];
+    }
+
+    /** A stream's tag on its tile: what a check from here found, else what its list says. */
+    private static function StreamState(array $it): ?array
+    {
+        if (($it['checked'] ?? '') !== '')
+            return ['key' => $it['checked'], 'label' => Tv::STATUS[$it['checked']] ?? $it['checked']];
+        return !empty($it['geo']) ? ['key' => 'geo', 'label' => 'Geo-blocked'] : null;
     }
 
     /** Tiles; a playlist's stream also gets its box for the guide (`guide`: on, number). */
@@ -203,14 +213,15 @@ final class Views
         ];
     }
 
-    private function Category(string $slug): array
+    private function Category(string $slug, array $q = []): array
     {
-        $d = ($this->catalog)()->Category($slug);
+        $d = ($this->catalog)()->Category($slug, 0, $q);
         return [
             'title' => $d['title'],
             'icon' => $d['icon'],
             'chips' => count($d['sources']) > 1 ? $d['sources'] : [],
             'live' => $this->Cards($d['live']),
+            'bar' => $d['facets'] ? $this->LiveBar($d['facets'], $d['liveFilter']) : null,
             'items' => $this->Cards($d['items']),
             'next' => $d['more'] ? '/view/category/' . rawurlencode($slug) . '?page=1' : '',
         ];
@@ -228,22 +239,44 @@ final class Views
         return ['groups' => $groups, 'count' => self::Plural(array_sum(array_map(fn($g) => count($g['items']), $groups)), 'channel', 'channels') . ' on now'];
     }
 
-    private function Source(int $id): array
+    private function Source(int $id, array $q = []): array
     {
-        $d = ($this->catalog)()->Source($id);
+        $d = ($this->catalog)()->Source($id, 0, $q);
         return [
             'name' => $d['name'],
             'category' => $d['category'] ? ['slug' => $d['category'], 'label' => Categories::Label($d['category'])] : null,
             'site' => preg_match('~^https?://~', $d['address']) ? $d['address'] : '',
             'items' => $this->Cards($d['items']),
-            'next' => $d['more'] ? "/view/source/$id?page=1" : '',
+            'next' => $d['more'] ? "/view/source/$id?" . http_build_query(['page' => 1] + array_filter($d['live'])) : '',
+            'bar' => $d['facets'] ? $this->LiveBar($d['facets'], $d['live']) : null,
         ];
     }
 
-    private function SourceMore(int $id, int $page): array
+    private function SourceMore(int $id, int $page, array $q = []): array
     {
-        $d = ($this->catalog)()->Source($id, $page);
-        return ['items' => $this->Cards($d['items']), 'next' => $d['more'] ? "/view/source/$id?page=" . ($page + 1) : ''];
+        $d = ($this->catalog)()->Source($id, $page, $q);
+        return ['items' => $this->Cards($d['items']), 'next' => $d['more'] ? "/view/source/$id?" . http_build_query(['page' => $page + 1] + array_filter($d['live'])) : ''];
+    }
+
+    /** The bar over a page of playlist streams: region, country, status, sort (the chosen ones selected), and Check. */
+    private function LiveBar(array $facets, array $f): array
+    {
+        $regions = [];
+        foreach (Regions::NAMES as $code => $name)
+            if (isset($facets['regions'][$code]))
+                $regions[] = ['code' => $code, 'label' => "$name ({$facets['regions'][$code]})", 'sel' => $f['region'] === $code];
+        $names = [];
+        foreach ($facets['countries'] as $c => $n)
+            $names[$c] = Regions::Name($c);
+        asort($names);
+        $countries = [];
+        foreach ($names as $c => $name)
+            $countries[] = ['code' => $c, 'region' => Regions::Region($c), 'label' => Regions::Flag($c) . " $name ({$facets['countries'][$c]})", 'sel' => $f['country'] === $c,
+                'hide' => $f['region'] !== '' && Regions::Region($c) !== $f['region']];
+        $opts = fn(array $all, string $now) => array_map(fn($k, $v) => ['code' => $k, 'label' => $v, 'sel' => $k === $now], array_keys($all), $all);
+        return ['regions' => $regions, 'countries' => $countries, 'statuses' => $opts(Catalog::LIVE_STATUS, $f['status']),
+            'sorts' => $opts(Catalog::LIVE_SORTS, $f['sort']), 'any' => (bool)array_filter($f),
+            'total' => self::Plural($facets['total'], 'stream', 'streams')];
     }
 
     private function Search(string $q): array

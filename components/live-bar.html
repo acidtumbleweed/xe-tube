@@ -1,0 +1,9 @@
+<div class="toolbar live-bar" data-live-bar>
+    <select data-lb="region" aria-label="Region"><option value="">Every region</option><foreach collection="{bar[regions]}" as="r"><x-option value="{r[code]}" label="{r[label]}" selected="{r[sel]}" /></foreach></select>
+    <select data-lb="country" aria-label="Country"><option value="">Every country</option><foreach collection="{bar[countries]}" as="c"><x-option value="{c[code]}" label="{c[label]}" selected="{c[sel]}" hidden="{c[hide]}" data-region="{c[region]}" /></foreach></select>
+    <select data-lb="status" aria-label="Status"><foreach collection="{bar[statuses]}" as="o"><x-option value="{o[code]}" label="{o[label]}" selected="{o[sel]}" /></foreach></select>
+    <select data-lb="sort" aria-label="Sort"><foreach collection="{bar[sorts]}" as="o"><x-option value="{o[code]}" label="{o[label]}" selected="{o[sel]}" /></foreach></select>
+    <if cond="{bar[any]}"><button type="button" class="btn small" data-lb-clear>Show all</button></if>
+    <button type="button" class="btn small" data-lb-check title="Asks each stream shown whether it answers from here: a few at a time, from your computer">Check shown streams</button>
+    <span class="muted small grow" data-lb-progress>{bar[total]}</span>
+</div>

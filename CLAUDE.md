@@ -84,7 +84,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   through `Http::Probe` (reads only the start), `Judge`: 401/403/451 blocked, a stream online, else offline; table
   `stream_checks` by URL, shown `CHECK_FRESH`, stamped with the Tv's clock). Playlist stream tiles get a **Guide** box
   (`Views::Cards` → `Tv::LiveOnGuide`, one query per page; POST /api/tv/live/guide = `Tv::LiveGuide`: on = switch on or
-  `AddLive`, off = `Remove`).
+  `AddLive`, off = `Remove`). Its attribute is `data-guide-box` (the guide grid is `[data-guide]`: never reuse it). Source and
+  category pages filter/sort streams on the server (`Catalog::LiveFilter`/`LiveSql`/`LiveFacets`, query region, country,
+  status, sort; `components/live-bar.html`; tube.js `livePage`/`wireLiveBar`, kept in localStorage `xe-tube-live`;
+  `checkStreams` is shared with the picker). Playlists read before marks existed are read again once
+  (`Sources::ReadPlaylistsAgain`, setting `playlists_version`).
 - **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
   episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when
   episodic or ≥2 videos with different own titles; bump `Shows::VERSION` when the rules change: all re-tagged on start).
