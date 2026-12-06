@@ -48,8 +48,8 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   for channels, ←/→ for volume); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
   change keeps it); a `.tv-glass` over the player keeps the keys from YouTube's iframe. Volume = YouTube postMessage /
-  `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss), `xe-tube-retro`;
-  static = the `[data-static]` canvas on every tune. Respect reduced motion.
+  `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;
+  static = the `[data-static]` canvas on every tune, drawn at half the screen size (never stretched from a tiny one). Respect reduced motion.
 - **Default lineup ≤ 3 channels per category** (`Lineup::DEFAULTS`); the other checked official channels sit in
   `Lineup::MORE`, offered in Sources → More official channels and added with builtin `more:<key>` (never retired).
 - POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.

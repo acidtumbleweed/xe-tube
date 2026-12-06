@@ -736,16 +736,22 @@ function tvStatic(ms, sound = false) {
       return;
     }
     c.hidden = false;
+    // Drawn at half the screen's own size (not stretched up from a tiny canvas, which looks like tiles), each dot
+    // carried a little into the next so the snow streaks sideways like a real set's.
+    const w = Math.min(960, Math.max(160, Math.round(c.clientWidth / 2))), hgt = Math.round(w * 9 / 16);
+    if (c.width !== w) { c.width = w; c.height = hgt; }
     const g = c.getContext('2d');
-    const img = g.createImageData(c.width, c.height);
-    const px = img.data;
-    const band = Math.random() * c.height;
-    for (let y = 0, i = 0; y < c.height; y++) {
-      const lift = Math.abs(y - band) < 10 ? 70 : 0;
-      for (let x = 0; x < c.width; x++, i += 4) {
-        const n = Math.min(255, (Math.random() * 230) | 0) + lift;
-        px[i] = px[i + 1] = px[i + 2] = n;
-        px[i + 3] = 255;
+    const img = g.createImageData(w, hgt);
+    const px = new Uint32Array(img.data.buffer);
+    const band = Math.random() * hgt, reach = hgt / 18;
+    for (let y = 0, i = 0; y < hgt; y++) {
+      const lift = Math.max(0, 1 - Math.abs(y - band) / reach) * 60;
+      const row = 0.85 + Math.random() * 0.3;
+      let prev = 128;
+      for (let x = 0; x < w; x++, i++) {
+        prev = prev * 0.35 + Math.random() * 255 * 0.65;
+        const n = Math.min(255, prev * row + lift) | 0;
+        px[i] = 0xff000000 | (n << 16) | (n << 8) | n;
       }
     }
     g.putImageData(img, 0, 0);
