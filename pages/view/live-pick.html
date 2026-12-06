@@ -27,7 +27,7 @@
                 <label class="live-opt" data-text="{i[text]}" data-cat="{i[category]}" data-source="{i[sourceId]}" data-region="{i[region]}" data-country="{i[country]}" data-listed="{i[listed]}" data-status="{i[status]}">
                     <input type="checkbox" value="{i[id]}">
                     <span class="live-logo"><if cond="{i[thumb]}"><img src="{i[thumb]}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></if></span>
-                    <span class="live-name">{i[title]}</span>
+                    <span class="live-name" title="{i[title]}">{i[title]}</span>
                     <span class="live-tags">
                         <if cond="{i[flag]}"><span class="live-tag" title="{i[countryName]}">{i[flag]} {i[country]}</span></if>
                         <if cond="{i[geo]}"><span class="live-tag warn" title="The playlist says this only plays in its own country">Geo-blocked</span></if>
