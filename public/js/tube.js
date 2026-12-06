@@ -415,6 +415,8 @@ function play(it, resume) {
 
 /** A message in place of the player (with Open in browser when it plays somewhere else). */
 function playerMessage(box, text, it = null) {
+  // On the TV, a channel that can't be played gets a moment of static, like a set with no signal.
+  if (box.closest('[data-screen]')) noSignal();
   const m = tpl('player-msg', { text });
   const ext = it ? externalUrl(it) : '';
   const b = qs('[data-open]', m);
@@ -587,13 +589,25 @@ async function tvView(number) {
 // Tunes to a channel (the hash follows without a new page) and starts what's on.
 async function tune(number) {
   const seq = state.seq;
-  if (qs('[data-static]')) tvStatic(900, true);
+  // Changing channel: a clean fade with the number (the retro look keeps its snow); static is for a channel that
+  // can't be reached.
+  const screen = qs('[data-screen]');
+  if (screen) {
+    if (retro()) tvStatic(900, true);
+    else {
+      screen.classList.remove('tuned');
+      screen.classList.add('switching');
+      qs('[data-tune-card]', screen)?.remove();
+      screen.append(tpl('tune-card', { number: String(number) }));
+    }
+  }
   let html;
   try {
     html = await view('/view/tv/' + number);
   } catch (err) {
     tv.digits = '';
-    if (qs('[data-osd]')) osd(tpl('osd-error', { number: String(number), text: err.message }));
+    if (screen?.isConnected) { screen.classList.remove('switching'); qs('[data-tune-card]', screen)?.remove(); }
+    if (qs('[data-osd]')) { noSignal(); osd(tpl('osd-error', { number: String(number), text: err.message })); }
     else failed(err);
     return;
   }
@@ -618,7 +632,8 @@ async function tune(number) {
   const glass = qs('[data-glass]', el);
   glass.onclick = () => { osdInfo(); wake(); };
   glass.ondblclick = () => tvMode(false);
-  tvStatic(550);
+  if (retro()) tvStatic(550);
+  else qs('[data-screen]', el)?.classList.add('tuned');
   runChannel(d);
   osdInfo();
 }
@@ -1027,8 +1042,15 @@ function tvStatic(ms, sound = false) {
   noise.raf = requestAnimationFrame(frame);
 }
 let audio = null;
-function hiss(ms) {
-  if (!retro() || vol.muted || vol.level === 0) return;
+/** No signal: snow for a moment, and its hiss (at the TV's volume). */
+function noSignal() {
+  tvStatic(1400);
+  hiss(600, true);
+}
+
+/** A moment of hiss: with the retro look, or always ($always) for a channel with no signal. */
+function hiss(ms, always = false) {
+  if ((!retro() && !always) || vol.muted || vol.level === 0) return;
   try {
     audio ??= new AudioContext();
     const n = Math.floor(audio.sampleRate * ms / 1000);

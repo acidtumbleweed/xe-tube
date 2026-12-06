@@ -865,3 +865,24 @@ a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 
 .stream-state[data-state="blocked"], .stream-state[data-state="geo"] { border-color: #c98a1b; color: #e7b04b; }
 .stream-state[data-state="offline"] { border-color: #b3443c; color: #f07a70; }
 .stream-state[data-state="checking"] { opacity: .75; }
+
+/* Changing channel, the modern way: the picture softens and fades, the number shows in the middle, and the new channel
+   comes in sharp. (The retro look keeps its snow; static means a channel that can't be reached.) */
+.tv-screen .player { transition: opacity .18s ease, filter .18s ease; }
+.tv-screen.switching .player { opacity: .15; filter: blur(14px) saturate(.6); }
+.tv-screen.tuned .player { animation: tune-in .55s cubic-bezier(.2, .7, .2, 1); }
+@keyframes tune-in { from { opacity: 0; filter: blur(14px); transform: scale(1.015); } to { opacity: 1; filter: none; transform: none; } }
+.tune-card { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 14px; pointer-events: none;
+    animation: tune-card .2s ease-out both; }
+.tune-num { font-size: clamp(48px, 9vw, 110px); font-weight: 850; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #fff;
+    text-shadow: 0 4px 30px rgb(0 0 0 / .5); }
+.tune-dots { display: flex; gap: 8px; }
+.tune-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgb(255 255 255 / .8); animation: tune-dot 1s ease-in-out infinite; }
+.tune-dots i:nth-child(2) { animation-delay: .15s; }
+.tune-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes tune-card { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes tune-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+    .tv-screen.switching .player { filter: none; }
+    .tv-screen.tuned .player, .tune-card, .tune-dots i { animation: none; }
+}

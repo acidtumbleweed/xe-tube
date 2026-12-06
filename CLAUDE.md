@@ -54,7 +54,10 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
   change keeps it); a `.tv-glass` over the player keeps the keys from YouTube's iframe. Volume = YouTube postMessage /
   `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;
-  static = the `[data-static]` canvas on every tune, drawn at half the screen size (never stretched from a tiny one). Respect reduced motion.
+  changing channel = `.tv-screen.switching` (picture softened) + the `tune-card` number, then `.tuned` fades the new one in;
+  static (the `[data-static]` canvas, drawn at half the screen size, never stretched from a tiny one) is kept for no
+  signal (`noSignal`: a channel that doesn't exist or a programme/stream that can't play on the TV, with its hiss) and
+  for the retro look's changes. Respect reduced motion.
 - **Default lineup ≤ 3 channels of their own per category** (`Lineup::DEFAULTS`); more sources in a category (the
   full-movie channels) carry option `pool` => true: their own channel starts off and they reach the TV through the
   theme channels `Lineup::POOLS` (mixes with a `builtin` key on `channels`, rules by category/words or `builtins` =
