@@ -1,0 +1,37 @@
+{
+    "id": "com.acidtumbleweed.xetube",
+    "name": "xe-tube",
+    "version": "0.1.0",
+    "description": "Your own on-demand TV: the channels, collections, playlists and folders you choose, sorted into categories that learn what you like.",
+    "docroot": "public",
+    "entry": "public/index.php",
+    "start": "/",
+    "php": {
+        "version": ">=8.2",
+        "extensions": ["sqlite3", "json", "mbstring", "openssl", "simplexml", "libxml"],
+        "ini": { "memory_limit": "256M", "max_execution_time": "120", "default_socket_timeout": "30" },
+        "workers": 8
+    },
+    "window": {
+        "width": 1280,
+        "height": 800,
+        "minWidth": 760,
+        "minHeight": 520,
+        "icon": "icon.png",
+        "background": "#0d0f14"
+    },
+    "build": {
+        "mode": "bundled",
+        "protect": "pack",
+        "before": ["vendor/bin/phpxe build pages build --config=phpxe.json --format=php"],
+        "exclude": ["*.md", "tests/", "pages/", "composer.lock", "storage/", "dist/", "bin/", "docs/"]
+    },
+    "dev": {
+        "watch": ["pages", "components", "src", "public"],
+        "run": ["vendor/bin/phpxe build pages build --config=phpxe.json --format=php"]
+    },
+    "install": {
+        "prompt": true,
+        "categories": ["AudioVideo", "Video", "Player"]
+    }
+}

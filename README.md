@@ -1,0 +1,105 @@
+# xe-tube
+
+Your own on-demand TV. xe-tube takes the sources you give it (YouTube channels and playlists, Internet Archive
+collections, IPTV playlists, PeerTube sites, video feeds, folders of your own videos), sorts everything they offer into
+categories, and lets you browse it like a streaming service: a home page of rows, Live TV, categories, search, and a
+player. It learns what you like from what you watch, like and hide. A [phpxe-desktop](https://github.com/acidtumbleweed/phpxe-desktop)
+app: one file that brings its own PHP.
+
+![Home](docs/screenshots/home.jpg)
+
+| | |
+|---|---|
+| ![Live TV](docs/screenshots/live.jpg) | ![A category](docs/screenshots/category.jpg) |
+| ![Watching](docs/screenshots/watch.jpg) | ![Sources](docs/screenshots/sources.png) |
+
+## Out of the box
+
+xe-tube starts with a lineup shaped like basic cable: about 90 free, official sources in 16 categories.
+
+| Category | From |
+|---|---|
+| News (several live around the clock) | ABC News, CBS News, NBC News, Sky News, DW, France 24, Al Jazeera, CNN, Fox News, PBS NewsHour, Reuters, NHK World |
+| Business | Bloomberg (live), CNBC, The Economist, Economics Explained |
+| Sports | ESPN, NFL, NBA, MLB, NHL, FIFA, Olympics |
+| Movies | Internet Archive feature films, film noir, sci-fi & horror and silent films; FilmRise (full movies), Movieclips, trailers |
+| Classic TV, Animation | Internet Archive classic TV and cartoons, Cartoon Network |
+| Comedy | SNL, Comedy Central, The Tonight Show, Jimmy Kimmel Live, Late Night, Team Coco |
+| Kids & Family | PBS KIDS, Sesame Street, Bluey, Peppa Pig, CoComelon, Nickelodeon, Super Simple Songs, Blippi |
+| Documentaries, History | DW Documentary, FRONTLINE, Real Stories, Free Documentary, PBS, Vox, HISTORY, Timeline, Kings and Generals, Prelinger Archives |
+| Science & Nature | NASA (live), Nat Geo, BBC Earth, Discovery, Animal Planet, Smithsonian, Kurzgesagt, Veritasium, SciShow, PBS Space Time |
+| Food, Home, Travel | Food Network, Bon Appétit, Tasty, America's Test Kitchen, Babish, Joshua Weissman, HGTV, TLC, This Old House, Architectural Digest, Expedia |
+| Music, Tech & Gaming | NPR Music, COLORS, KEXP, Lofi Girl (live), MKBHD, Linus Tech Tips, The Verge, IGN, GameSpot |
+
+Every one is the network's or creator's own channel, or public-domain film from the Internet Archive. Remove any of them
+in Sources; **Restore the default lineup** puts them back. A new version of xe-tube adds the sources its lineup gained
+and retires the ones it dropped, and never brings back one you removed.
+
+## Adding your own
+
+Sources → Add a source. Anything you have the right to watch:
+
+| Kind | What to type | What you get |
+|---|---|---|
+| YouTube | a channel address, `@handle`, channel id (`UC…`) or playlist address | its newest long-form videos (Shorts only when that's all it posts); tick **Live channel** for one that streams around the clock |
+| Internet Archive | a collection (`feature_films`), its address, or a search | films and TV, most watched or newest first |
+| IPTV playlist (M3U) | the playlist's address | its channels in Live TV; groups become categories |
+| PeerTube | a site's address or a channel's (`…/c/name`), plus an optional search | that site's or channel's videos |
+| Video feed | an RSS or Atom feed with video enclosures | its episodes |
+| Folder | a folder on this computer | your video files, the folder names helping to sort them |
+
+Pick a category for the whole source, or leave **Sort each video** and xe-tube places each one by its genre labels,
+title and tags.
+
+**Adult content** is off. A source marked 18+, and anything a playlist or site marks as adult, stays hidden everywhere
+(rows, categories, search, its own page) and there's no Adult category, until you turn it on in Settings and confirm
+you're 18 or older. xe-tube's own lineup has none.
+
+## How it learns
+
+The first start asks what you like; those categories lead. After that, what you watch (and how far), like (👍), mark
+**Not for me** (👎) or hide moves categories and channels up or down: the home page's rows, the order of channels in
+each row and **For you** follow. Nothing leaves your computer. Settings → History forgets it.
+
+Sources are read again every 3 hours while xe-tube is open (Settings changes it), a few at a time. YouTube is read
+through its public feeds, the Archive through its search API: no accounts or keys.
+
+## Working on it
+
+```bash
+composer install
+```
+
+```bash
+composer build
+```
+
+```bash
+XETUBE_DATA=/tmp/xetube PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:8130 -t public public/index.php
+```
+
+```bash
+composer test
+```
+
+Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own requests use `HTTPS_PROXY` / `NO_PROXY` and
+`SSL_CERT_FILE`.
+
+| Where | What |
+|---|---|
+| `src/Sources.php` | adding, changing, removing and reading sources; `Store` (what a read keeps) |
+| `src/Fetch/*.php` | one class per kind: `Resolve` (what was typed → a config) and `Fetch` (its items) |
+| `src/Lineup.php` | the default lineup |
+| `src/Categories.php` | the categories and how an item is sorted into one |
+| `src/Taste.php` | marks (watched, progress, liked, hidden) and what you like from them |
+| `src/Catalog.php` | what the page shows: home rows, categories, Live TV, search, an item |
+| `src/Media.php` | playing files from folder sources (Range requests) |
+| `public/index.php` | the API |
+| `public/js/tube.js` | the page |
+
+Releases: push a tag `v<version>` (the same as `phpxe-desktop.json`'s) and `.github/workflows/release.yml` builds and
+signs one file per architecture (`bin/release.sh`).
+
+## License
+
+MIT. hls.js (public/vendor) is Apache-2.0.

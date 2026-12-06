@@ -1,0 +1,69 @@
+<?php
+
+namespace XeTube;
+
+/**
+ * The person's settings (rows in `settings`): adult content (off until they turn it on and confirm they're 18 or
+ * older), categories hidden from the home page, how often sources are read again, the categories they picked
+ * (`Taste::Favorites`), and whether the first-start question was answered.
+ */
+final class Settings
+{
+    public const REFRESH_CHOICES = [1, 3, 6, 12, 24];
+
+    public function __construct(private Db $db, private Taste $taste)
+    {
+    }
+
+    public function Adult(): bool
+    {
+        return (bool)$this->db->Setting('adult', false);
+    }
+
+    /** @return list<string> */
+    public function HiddenCategories(): array
+    {
+        return array_values(array_filter((array)$this->db->Setting('hidden_categories', []), fn($c) => Categories::Exists((string)$c)));
+    }
+
+    public function All(): array
+    {
+        return [
+            'adult' => $this->Adult(),
+            'hiddenCategories' => $this->HiddenCategories(),
+            'refreshHours' => (int)$this->db->Setting('refresh_hours', Sources::REFRESH_HOURS),
+            'refreshChoices' => self::REFRESH_CHOICES,
+            'favorites' => $this->taste->Favorites(),
+            'onboarded' => (bool)$this->db->Setting('onboarded', false),
+        ];
+    }
+
+    /**
+     * $f: adult (+ confirm_age = true to turn it on), hidden_categories, refresh_hours, favorites, onboarded. Only the
+     * keys given change.
+     */
+    public function Save(array $f): array
+    {
+        if (array_key_exists('adult', $f))
+        {
+            $on = (bool)$f['adult'];
+            if ($on && !$this->Adult() && empty($f['confirm_age']))
+                throw new SourceError('Confirm that you are 18 or older to turn adult content on.');
+            $this->db->SetSetting('adult', $on);
+        }
+        if (array_key_exists('hidden_categories', $f))
+            $this->db->SetSetting('hidden_categories', array_values(array_unique(array_filter(array_map('strval', (array)$f['hidden_categories']), [Categories::class, 'Exists']))));
+        if (array_key_exists('refresh_hours', $f))
+        {
+            $h = (int)$f['refresh_hours'];
+            if (!in_array($h, self::REFRESH_CHOICES, true))
+                throw new SourceError('Pick how often from the list.');
+            $this->db->SetSetting('refresh_hours', $h);
+        }
+        if (array_key_exists('favorites', $f))
+            $this->taste->SetFavorites((array)$f['favorites']);
+        if (array_key_exists('onboarded', $f))
+            $this->db->SetSetting('onboarded', (bool)$f['onboarded']);
+        return $this->All();
+    }
+}

@@ -1,0 +1,172 @@
+<?php
+
+namespace XeTube;
+
+/**
+ * The app's SQLite database (tube.sqlite in its data folder), through the sqlite3 extension (the bundled PHP has no
+ * pdo_sqlite). WAL + a busy timeout: several PHP workers answer at once. The schema is created and upgraded in place
+ * by `VERSION` steps in Migrate().
+ *
+ *   sources  what you watch from (kind + config JSON, category '' = sorted item by item, adult, builtin = its key in
+ *            the default lineup)
+ *   items    what a source offered (type video | live, play = how to play it, category = where it's shown, ord = its
+ *            place in the source's own order: newest, most popular, playlist order; 1000+ = no longer offered)
+ *   marks    what you did with an item (watched, position, liked -1/0/1, hidden): your taste is read from these
+ *   settings key → JSON
+ */
+final class Db
+{
+    public const VERSION = 1;
+    private \SQLite3 $db;
+
+    public function __construct(string $file)
+    {
+        @mkdir(dirname($file), 0700, true);
+        $this->db = new \SQLite3($file);
+        @chmod($file, 0600);
+        $this->db->enableExceptions(true);
+        $this->db->busyTimeout(10000);
+        $this->db->exec('PRAGMA journal_mode = WAL');
+        $this->db->exec('PRAGMA foreign_keys = ON');
+        $this->Migrate();
+    }
+
+    private function Migrate(): void
+    {
+        $have = (int)$this->db->querySingle('PRAGMA user_version');
+        if ($have >= self::VERSION)
+            return;
+        $this->db->exec('BEGIN IMMEDIATE');
+        $have = (int)$this->db->querySingle('PRAGMA user_version');
+        if ($have < 1)
+        {
+            $this->db->exec(<<<SQL
+                CREATE TABLE IF NOT EXISTS sources (
+                    id INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    config TEXT NOT NULL DEFAULT '{}',
+                    category TEXT NOT NULL DEFAULT '',
+                    adult INTEGER NOT NULL DEFAULT 0,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    builtin TEXT UNIQUE,
+                    refreshed_at INTEGER,
+                    error TEXT,
+                    item_count INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS items (
+                    id INTEGER PRIMARY KEY,
+                    source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+                    ext_id TEXT NOT NULL,
+                    type TEXT NOT NULL DEFAULT 'video',
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    thumb TEXT NOT NULL DEFAULT '',
+                    play TEXT NOT NULL,
+                    duration INTEGER NOT NULL DEFAULT 0,
+                    published INTEGER NOT NULL DEFAULT 0,
+                    category TEXT NOT NULL,
+                    tags TEXT NOT NULL DEFAULT '',
+                    adult INTEGER NOT NULL DEFAULT 0,
+                    ord INTEGER NOT NULL DEFAULT 0,
+                    seen_at INTEGER NOT NULL,
+                    UNIQUE (source_id, ext_id)
+                );
+                CREATE INDEX IF NOT EXISTS items_category ON items (category, published);
+                CREATE INDEX IF NOT EXISTS items_type ON items (type);
+                CREATE TABLE IF NOT EXISTS marks (
+                    item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+                    watched_at INTEGER,
+                    watches INTEGER NOT NULL DEFAULT 0,
+                    position REAL NOT NULL DEFAULT 0,
+                    length REAL NOT NULL DEFAULT 0,
+                    liked INTEGER NOT NULL DEFAULT 0,
+                    hidden INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                SQL);
+        }
+        $this->db->exec('PRAGMA user_version = ' . self::VERSION);
+        $this->db->exec('COMMIT');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function All(string $sql, array $args = []): array
+    {
+        $r = $this->Run($sql, $args);
+        $rows = [];
+        while (($row = $r->fetchArray(SQLITE3_ASSOC)) !== false)
+            $rows[] = $row;
+        return $rows;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function One(string $sql, array $args = []): ?array
+    {
+        $row = $this->Run($sql, $args)->fetchArray(SQLITE3_ASSOC);
+        return $row === false ? null : $row;
+    }
+
+    public function Value(string $sql, array $args = []): mixed
+    {
+        $row = $this->Run($sql, $args)->fetchArray(SQLITE3_NUM);
+        return $row === false ? null : $row[0];
+    }
+
+    /** Runs a change; returns the new row's id for an INSERT. */
+    public function Exec(string $sql, array $args = []): int
+    {
+        $this->Run($sql, $args);
+        return $this->db->lastInsertRowID();
+    }
+
+    public function Changes(): int
+    {
+        return $this->db->changes();
+    }
+
+    /** $fn inside BEGIN IMMEDIATE: a refresh writes a source's items as one change. */
+    public function Write(callable $fn): mixed
+    {
+        $this->db->exec('BEGIN IMMEDIATE');
+        try
+        {
+            $out = $fn($this);
+            $this->db->exec('COMMIT');
+            return $out;
+        }
+        catch (\Throwable $e)
+        {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    public function Setting(string $key, mixed $default = null): mixed
+    {
+        $v = $this->Value('SELECT value FROM settings WHERE key = ?', [$key]);
+        return $v === null ? $default : json_decode($v, true);
+    }
+
+    public function SetSetting(string $key, mixed $value): void
+    {
+        if ($value === null)
+            $this->Exec('DELETE FROM settings WHERE key = ?', [$key]);
+        else
+            $this->Exec('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [$key, json_encode($value)]);
+    }
+
+    private function Run(string $sql, array $args): \SQLite3Result
+    {
+        $st = $this->db->prepare($sql);
+        foreach (array_values($args) as $i => $v)
+            $st->bindValue($i + 1, $v, match (true) {
+                is_int($v), is_bool($v) => SQLITE3_INTEGER,
+                is_float($v) => SQLITE3_FLOAT,
+                $v === null => SQLITE3_NULL,
+                default => SQLITE3_TEXT,
+            });
+        return $st->execute();
+    }
+}

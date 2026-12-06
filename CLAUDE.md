@@ -1,0 +1,27 @@
+# xe-tube: notes for Claude
+
+A phpxe-desktop app (README.md has what it does and the map of the code): sources you choose → items sorted into
+categories → a streaming-style page that learns what you like. PHP 8.2+, phpxe templates (pages/, components/ → build/
+by `composer build`), one plain JS module (public/js/tube.js), SQLite through the `sqlite3` extension (`Db`; the bundled
+static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop; hls.js is vendored in public/vendor.
+
+- **Only legal, official sources in the default lineup** (`Lineup::DEFAULTS`): networks' and creators' own YouTube
+  channels, Internet Archive public-domain collections. Never IPTV lists of unknown rights, never anything adult. Check
+  each YouTube id against its feed (`https://www.youtube.com/feeds/videos.xml?channel_id=…`) and that it's the real
+  channel before adding it. `Sources::InstallLineup` adds new keys and retires dropped ones on every start
+  (setting `lineup_offered`); a key the person removed never comes back unless they restore the lineup.
+- **Adult content is hidden unless setting `adult` is on** (`Settings::Save` refuses to turn it on without
+  `confirm_age`). Every `Catalog` query goes through `Where()`; a new query must too. An item is adult when its source
+  is or the source says so (`LooksAdult`, PeerTube nsfw); `Recategorize` never clears an item's own adult flag (the next
+  read does). Categories never guess Adult from words (`Classify` skips it).
+- **A new kind of source** = a class in src/Fetch with `Resolve(input): {config, name}` and `Fetch(config): {items,
+  name}` (item shape in `Sources::Store`), a `KINDS` entry, both `match`es in `Sources`, `Address`, and a test with
+  fixtures through `Http::$transport`. Every request goes through `Http::Get` (http(s) only, size cap, proxy env).
+- **Store rules**: `ord` = the source's own order; items a read didn't list are found with `UNSEEN` (not the clock):
+  live ones and m3u/folder entries go, other videos move behind (ord + 1000) and only `KEEP` stay, marked ones always.
+- **Taste** (`Taste::Affinity`) = picked categories + marks; rows and For you are ordered by it. Keep it local.
+- **Local files** are only served through `Catalog::LocalFile` (resolved inside the folder source) + `Media::Serve`.
+- POSTs need header `X-Xe-Tube: 1` and a local Host. Text from sources is shown with `h()` / textContent only.
+- Tests (must stay green): `composer test`. Browser checks with Playwright against
+  `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script
+  over `Sources::Refresh` (about a minute).

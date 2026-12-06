@@ -1,0 +1,178 @@
+<?php
+
+/*
+ * xe-tube's front controller.
+ *
+ *   GET  /                                    the page (drawn by js/tube.js)
+ *   GET  /media/{item}                        a file from a folder source (Range requests, for seeking)
+ *   GET  /api/home, /api/categories, /api/category/{slug}?page=, /api/live, /api/search?q=, /api/items/{id},
+ *        /api/channel/{id}?page= (a source's own page), /api/sources, /api/due, /api/settings
+ *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?},
+ *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
+ *        /api/sources/{id}/refresh, /api/sources/restore, /api/marks/{id} {action}, /api/progress/{id} {position, length},
+ *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
+ *   POSTs need header X-Xe-Tube: 1 and a local Host. Answers are JSON; errors {error: message}.
+ *
+ * Outside phpxe-desktop (php -S, for working on the page), XETUBE_DATA picks the data folder.
+ */
+
+use Acidtumbleweed\Phpxe\Assembly\AssemblyLoader;
+use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
+use Phpxe\Desktop\Desktop;
+use XeTube\Catalog;
+use XeTube\Categories;
+use XeTube\Db;
+use XeTube\Media;
+use XeTube\Settings;
+use XeTube\SourceError;
+use XeTube\Sources;
+use XeTube\Taste;
+
+// php -S (working on the page): files under public/ are served as they are.
+if (PHP_SAPI === 'cli-server' && ($file = realpath(__DIR__ . parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))) !== false
+    && is_file($file) && str_starts_with($file, __DIR__ . '/') && !str_ends_with($file, '.php'))
+    return false;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$desktop = Desktop::IsDesktop();
+$dataDir = $desktop ? Desktop::DataDir() : (getenv('XETUBE_DATA') ?: __DIR__ . '/../storage/data');
+@mkdir($dataDir, 0700, true);
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$path = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+
+function json_out(mixed $data, int $status = 200): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+$db = new Db("$dataDir/tube.sqlite");
+$sources = new Sources($db);
+$taste = new Taste($db);
+$settings = new Settings($db, $taste);
+$sources->InstallLineup();
+$catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
+$route = fn(string $re) => preg_match($re, $path, $m) ? $m[1] : null;
+
+if ($method === 'GET' || $method === 'HEAD')
+{
+    try
+    {
+        switch (true)
+        {
+            case ($id = $route('~^/media/(\d+)$~')) !== null:
+                $file = $catalog()->LocalFile((int)$id);
+                if ($file === null)
+                    json_out(['error' => 'That file isn\'t there.'], 404);
+                session_write_close();
+                Media::Serve($file, $_SERVER['HTTP_RANGE'] ?? null);
+                exit;
+            case $path === '/api/home':
+                json_out($catalog()->Home() + ['categories' => $catalog()->Categories(), 'settings' => $settings->All()]);
+            case $path === '/api/categories':
+                json_out(['categories' => $catalog()->Categories()]);
+            case ($slug = $route('~^/api/category/([a-z\-]+)$~')) !== null:
+                json_out($catalog()->Category($slug, max(0, (int)($_GET['page'] ?? 0))));
+            case $path === '/api/live':
+                json_out($catalog()->LiveGuide());
+            case $path === '/api/search':
+                json_out(['q' => (string)($_GET['q'] ?? ''), 'items' => $catalog()->Search((string)($_GET['q'] ?? ''))]);
+            case ($id = $route('~^/api/items/(\d+)$~')) !== null:
+                json_out($catalog()->Item((int)$id));
+            case ($id = $route('~^/api/channel/(\d+)$~')) !== null:
+                json_out($catalog()->Source((int)$id, max(0, (int)($_GET['page'] ?? 0))));
+            case $path === '/api/sources':
+                $adult = $settings->Adult();
+                json_out([
+                    'sources' => array_values(array_filter($sources->All(), fn($s) => $adult || !$s['adult'])),
+                    'hiddenAdult' => $adult ? 0 : count(array_filter($sources->All(), fn($s) => $s['adult'])),
+                    'kinds' => array_map(fn($k, $v) => ['kind' => $k, 'label' => $v[0], 'input' => $v[1], 'about' => $v[2]], array_keys(Sources::KINDS), Sources::KINDS),
+                    'categories' => Categories::List($adult),
+                    'canPickFolder' => $desktop,
+                ]);
+            case $path === '/api/due':
+                json_out(['due' => $sources->Due()]);
+            case $path === '/api/settings':
+                json_out(['settings' => $settings->All(), 'categories' => Categories::List(true)]);
+        }
+    }
+    catch (SourceError $e)
+    {
+        json_out(['error' => $e->getMessage()], 404);
+    }
+    if (str_starts_with($path, '/api/'))
+        json_out(['error' => 'No such thing.'], 404);
+    if ($path !== '/')
+        json_out(['error' => 'No such thing.'], 404);
+    if (!is_file(dirname(__DIR__) . '/build/index.php'))
+    {
+        http_response_code(500);
+        echo 'Run composer build first.';
+        exit;
+    }
+    header('Cache-Control: no-store');
+    (new AssemblyLoader(dirname(__DIR__) . '/build', new PhpImporter()))->Context('index')->Execute();
+    exit;
+}
+
+if ($method === 'POST' && str_starts_with($path, '/api/'))
+{
+    $host = preg_replace('~:\d+$~', '', strtolower($_SERVER['HTTP_HOST'] ?? ''));
+    if (($_SERVER['HTTP_X_XE_TUBE'] ?? '') !== '1' || !in_array($host, ['127.0.0.1', 'localhost', '[::1]'], true))
+        json_out(['error' => 'Not from xe-tube.'], 403);
+    $text = (string)file_get_contents('php://input', false, null, 0, 100_001);
+    if (strlen($text) > 100_000)
+        json_out(['error' => 'The request is too big.'], 413);
+    $b = json_decode($text, true);
+    $b = is_array($b) ? $b : [];
+    try
+    {
+        switch (true)
+        {
+            case $path === '/api/sources/add':
+                $s = $sources->Add((string)($b['kind'] ?? ''), (string)($b['input'] ?? ''), $b);
+                json_out(['source' => $sources->Refresh($s['id'])]);
+            case $path === '/api/sources/restore':
+                json_out(['added' => $sources->RestoreLineup()]);
+            case ($id = $route('~^/api/sources/(\d+)$~')) !== null:
+                json_out(['source' => $sources->Update((int)$id, array_intersect_key($b, array_flip(['name', 'category', 'adult', 'enabled', 'live'])))]);
+            case ($id = $route('~^/api/sources/(\d+)/remove$~')) !== null:
+                $sources->Remove((int)$id);
+                json_out(['ok' => true]);
+            case ($id = $route('~^/api/sources/(\d+)/refresh$~')) !== null:
+                session_write_close();
+                json_out(['source' => $sources->Refresh((int)$id)]);
+            case ($id = $route('~^/api/marks/(\d+)$~')) !== null:
+                json_out(['mark' => $taste->Mark((int)$id, (string)($b['action'] ?? ''))]);
+            case ($id = $route('~^/api/progress/(\d+)$~')) !== null:
+                $taste->Progress((int)$id, (float)($b['position'] ?? 0), (float)($b['length'] ?? 0));
+                json_out(['ok' => true]);
+            case $path === '/api/settings':
+                json_out(['settings' => $settings->Save($b)]);
+            case $path === '/api/forget':
+                $taste->Forget();
+                json_out(['ok' => true]);
+            case $path === '/api/pick-folder':
+                json_out(['path' => $desktop ? Desktop::OpenFolder(['title' => 'Pick a folder of videos']) : null]);
+            case $path === '/api/open':
+                $url = (string)($b['url'] ?? '');
+                if (!preg_match('~^https?://[^\s]+$~i', $url))
+                    json_out(['error' => 'Only web addresses open in the browser.'], 422);
+                if ($desktop)
+                    Desktop::OpenExternal($url);
+                json_out(['ok' => $desktop]);
+        }
+    }
+    catch (SourceError $e)
+    {
+        json_out(['error' => $e->getMessage()], 422);
+    }
+    json_out(['error' => 'No such thing.'], 404);
+}
+
+json_out(['error' => 'No such thing.'], 404);

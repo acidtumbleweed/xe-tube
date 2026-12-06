@@ -1,0 +1,352 @@
+<?php
+
+namespace XeTube;
+
+use XeTube\Fetch\Archive;
+use XeTube\Fetch\Folder;
+use XeTube\Fetch\M3u;
+use XeTube\Fetch\PeerTube;
+use XeTube\Fetch\Rss;
+use XeTube\Fetch\YouTube;
+
+/**
+ * Where content comes from: adding (each kind's `Resolve` turns what the person typed into a config), changing,
+ * removing, and refreshing (each kind's `Fetch`, then `Store` the items as one change). The default lineup
+ * (`Lineup::DEFAULTS`) is put in on the first start and can be restored.
+ */
+final class Sources
+{
+    /** kind => [label, what to type, about] (the add form). */
+    public const KINDS = [
+        'youtube' => ['YouTube channel or playlist', 'Channel address, @handle, channel id (UC…) or playlist address',
+            'Its newest videos, from its public feed. Tick "Live channel" for a channel with a round-the-clock stream: it shows in Live TV.'],
+        'archive' => ['Internet Archive', 'Collection name (feature_films, classic_tv, …), its address, or a search',
+            'Films and TV from archive.org: public-domain movies, classic shows, cartoons, newsreels.'],
+        'm3u' => ['IPTV playlist (M3U)', 'Playlist address (https://…/playlist.m3u)',
+            'Live channels from a playlist you have the right to watch (your TV provider\'s, a tuner\'s, a free service\'s). Groups become categories.'],
+        'peertube' => ['PeerTube', 'The site\'s address, or a channel\'s (https://…/c/name)',
+            'Videos from a PeerTube site: its newest, one channel\'s, or a search.'],
+        'rss' => ['Video feed (RSS / Atom)', 'Feed address',
+            'A video podcast or any feed with video enclosures.'],
+        'folder' => ['Folder on this computer', 'Folder path (~/Videos)',
+            'Your own video files, and the folders inside (their names help sort them).'],
+    ];
+
+    /** Videos kept per source beyond what it offers now (what you marked is always kept). */
+    public const KEEP = 300;
+    public const REFRESH_HOURS = 3;
+    /** Added to ord while a read is being stored: items still that high afterwards weren't offered. */
+    private const UNSEEN = 1_000_000;
+
+    public function __construct(private Db $db)
+    {
+    }
+
+    // region the default lineup
+
+    /**
+     * On every start: default sources this copy hasn't offered yet go in (all of them on the first start; later, the
+     * ones a new version added), and default sources a new version dropped go. Ones the person removed stay removed.
+     */
+    public function InstallLineup(): void
+    {
+        $offered = (array)$this->db->Setting('lineup_offered', []);
+        $keys = array_keys(Lineup::DEFAULTS);
+        if ($offered !== [] && array_diff($keys, $offered) === [] && $this->RetiredCount() === 0)
+            return;
+        $this->db->Write(function () use ($offered, $keys) {
+            foreach (Lineup::DEFAULTS as $key => [$kind, $name, $config, $category])
+                if (!in_array($key, $offered, true) && $this->db->Value('SELECT id FROM sources WHERE builtin = ?', [$key]) === null)
+                    $this->Insert($kind, $name, $config, $category, false, $key);
+            $this->db->Exec('DELETE FROM sources WHERE builtin IS NOT NULL AND builtin NOT IN (' . implode(',', array_fill(0, count($keys), '?')) . ')', $keys);
+            $this->db->SetSetting('lineup_offered', $keys);
+        });
+    }
+
+    private function RetiredCount(): int
+    {
+        $keys = array_keys(Lineup::DEFAULTS);
+        return (int)$this->db->Value('SELECT COUNT(*) FROM sources WHERE builtin IS NOT NULL AND builtin NOT IN (' . implode(',', array_fill(0, count($keys), '?')) . ')', $keys);
+    }
+
+    /** Puts back every default source that isn't there (removed ones included). Returns how many came back. */
+    public function RestoreLineup(): int
+    {
+        $this->db->SetSetting('removed_builtins', null);
+        return $this->AddMissingBuiltins();
+    }
+
+    private function AddMissingBuiltins(): int
+    {
+        $removed = (array)$this->db->Setting('removed_builtins', []);
+        $n = 0;
+        foreach (Lineup::DEFAULTS as $key => [$kind, $name, $config, $category])
+        {
+            if (in_array($key, $removed, true) || $this->db->Value('SELECT id FROM sources WHERE builtin = ?', [$key]) !== null)
+                continue;
+            $this->Insert($kind, $name, $config, $category, false, $key);
+            $n++;
+        }
+        return $n;
+    }
+
+    // endregion
+
+    // region reading
+
+    public function All(): array
+    {
+        return array_map([$this, 'View'], $this->db->All('SELECT * FROM sources ORDER BY builtin IS NOT NULL, name COLLATE NOCASE'));
+    }
+
+    public function Get(int $id): ?array
+    {
+        $row = $this->db->One('SELECT * FROM sources WHERE id = ?', [$id]);
+        return $row === null ? null : $this->View($row);
+    }
+
+    /** Sources due a refresh: enabled, never read or read longer ago than the setting says. */
+    public function Due(): array
+    {
+        $hours = max(1, (int)$this->db->Setting('refresh_hours', self::REFRESH_HOURS));
+        return array_map('intval', array_column($this->db->All('SELECT id FROM sources WHERE enabled = 1 AND (refreshed_at IS NULL OR refreshed_at < ?) ORDER BY refreshed_at IS NOT NULL, refreshed_at',
+            [time() - $hours * 3600]), 'id'));
+    }
+
+    private function View(array $row): array
+    {
+        $config = json_decode($row['config'], true) ?: [];
+        return [
+            'id' => (int)$row['id'],
+            'kind' => $row['kind'],
+            'kindLabel' => self::KINDS[$row['kind']][0] ?? $row['kind'],
+            'name' => $row['name'],
+            'config' => $config,
+            'address' => self::Address($row['kind'], $config),
+            'live' => !empty($config['live']),
+            'category' => $row['category'],
+            'adult' => (bool)$row['adult'],
+            'enabled' => (bool)$row['enabled'],
+            'builtin' => $row['builtin'] !== null,
+            'refreshedAt' => $row['refreshed_at'] === null ? null : (int)$row['refreshed_at'],
+            'error' => $row['error'],
+            'items' => (int)$row['item_count'],
+        ];
+    }
+
+    /** Where it reads from, for people (a link where there is one). */
+    public static function Address(string $kind, array $c): string
+    {
+        return match ($kind)
+        {
+            'youtube' => isset($c['playlist']) ? 'https://www.youtube.com/playlist?list=' . $c['playlist'] : 'https://www.youtube.com/channel/' . ($c['channel'] ?? ''),
+            'archive' => isset($c['collection']) ? 'https://archive.org/details/' . $c['collection'] : 'https://archive.org/search?query=' . rawurlencode((string)($c['query'] ?? '')),
+            'peertube' => ($c['url'] ?? '') . (isset($c['channel']) ? '/c/' . $c['channel'] : ''),
+            'folder' => (string)($c['path'] ?? ''),
+            default => (string)($c['url'] ?? ''),
+        };
+    }
+
+    // endregion
+
+    // region changing
+
+    /**
+     * A new source from what the person typed. $o: name (else the source's own), category ('' = sort each item),
+     * adult, live (YouTube), sort (Archive: popular | newest), search (PeerTube). Reads it once to check it works.
+     */
+    public function Add(string $kind, string $input, array $o = []): array
+    {
+        if (!isset(self::KINDS[$kind]))
+            throw new SourceError('There\'s no such kind of source.');
+        if (trim($input) === '')
+            throw new SourceError('Say where to read it from.');
+        $r = match ($kind)
+        {
+            'youtube' => YouTube::Resolve($input),
+            'archive' => Archive::Resolve($input, (string)($o['sort'] ?? 'popular')),
+            'm3u' => M3u::Resolve($input),
+            'peertube' => PeerTube::Resolve($input, (string)($o['search'] ?? '')),
+            'rss' => Rss::Resolve($input),
+            'folder' => Folder::Resolve($input),
+        };
+        $config = $r['config'];
+        if ($kind === 'youtube' && !empty($o['live']) && isset($config['channel']))
+            $config['live'] = true;
+        foreach ($this->db->All('SELECT id, config FROM sources WHERE kind = ?', [$kind]) as $s)
+            if (self::Same(json_decode($s['config'], true) ?: [], $config))
+                throw new SourceError('That source is already on your list.');
+        $category = (string)($o['category'] ?? '');
+        if ($category !== '' && !Categories::Exists($category))
+            throw new SourceError('There\'s no such category.');
+        $name = trim((string)($o['name'] ?? '')) ?: $r['name'];
+        $id = $this->Insert($kind, mb_substr($name, 0, 120), $config, $category, !empty($o['adult']) || $category === Categories::ADULT, null);
+        return $this->Get($id);
+    }
+
+    /** $f: name, category, adult, enabled, live (YouTube channels). */
+    public function Update(int $id, array $f): array
+    {
+        $s = $this->Get($id) ?? throw new SourceError('There\'s no such source.');
+        $name = array_key_exists('name', $f) ? mb_substr(trim((string)$f['name']), 0, 120) : $s['name'];
+        $category = array_key_exists('category', $f) ? (string)$f['category'] : $s['category'];
+        if ($category !== '' && !Categories::Exists($category))
+            throw new SourceError('There\'s no such category.');
+        $config = $s['config'];
+        if (array_key_exists('live', $f) && $s['kind'] === 'youtube' && isset($config['channel']))
+        {
+            if ($f['live'])
+                $config['live'] = true;
+            else
+                unset($config['live']);
+        }
+        $adult = array_key_exists('adult', $f) ? (bool)$f['adult'] : $s['adult'];
+        $this->db->Exec('UPDATE sources SET name = ?, category = ?, adult = ?, enabled = ?, config = ? WHERE id = ?', [
+            $name !== '' ? $name : $s['name'], $category, $adult || $category === Categories::ADULT ? 1 : 0,
+            array_key_exists('enabled', $f) ? ($f['enabled'] ? 1 : 0) : ($s['enabled'] ? 1 : 0), json_encode($config, JSON_UNESCAPED_SLASHES), $id]);
+        // Its items follow at once: the category and adult flag are the source's.
+        if ($category !== $s['category'] || $adult !== $s['adult'])
+            $this->Recategorize($id);
+        if (array_key_exists('live', $f) && !$f['live'])
+            $this->db->Exec("DELETE FROM items WHERE source_id = ? AND type = 'live' AND ext_id = 'live'", [$id]);
+        return $this->Get($id);
+    }
+
+    public function Remove(int $id): void
+    {
+        $s = $this->db->One('SELECT builtin FROM sources WHERE id = ?', [$id]);
+        if ($s === null)
+            return;
+        if ($s['builtin'] !== null)
+            $this->db->SetSetting('removed_builtins', array_values(array_unique([...(array)$this->db->Setting('removed_builtins', []), $s['builtin']])));
+        $this->db->Exec('DELETE FROM sources WHERE id = ?', [$id]);
+    }
+
+    private function Insert(string $kind, string $name, array $config, string $category, bool $adult, ?string $builtin): int
+    {
+        return $this->db->Exec('INSERT INTO sources (kind, name, config, category, adult, builtin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$kind, $name, json_encode($config, JSON_UNESCAPED_SLASHES), $category, $adult ? 1 : 0, $builtin, time()]);
+    }
+
+    private static function Same(array $a, array $b): bool
+    {
+        unset($a['live'], $b['live'], $a['sort'], $b['sort']);
+        ksort($a);
+        ksort($b);
+        return $a == $b;
+    }
+
+    // endregion
+
+    // region refreshing
+
+    /** Reads a source again and stores what it offers. Returns the source; a failure is kept in its `error`. */
+    public function Refresh(int $id): array
+    {
+        $s = $this->Get($id) ?? throw new SourceError('There\'s no such source.');
+        try
+        {
+            $r = match ($s['kind'])
+            {
+                'youtube' => YouTube::Fetch($s['config']),
+                'archive' => Archive::Fetch($s['config']),
+                'm3u' => M3u::Fetch($s['config']),
+                'peertube' => PeerTube::Fetch($s['config']),
+                'rss' => Rss::Fetch($s['config']),
+                'folder' => Folder::Fetch($s['config']),
+            };
+            $this->Store($s, $r['items']);
+        }
+        catch (SourceError $e)
+        {
+            $this->db->Exec('UPDATE sources SET refreshed_at = ?, error = ? WHERE id = ?', [time(), $e->getMessage(), $id]);
+        }
+        catch (\Throwable $e)
+        {
+            $this->db->Exec('UPDATE sources SET refreshed_at = ?, error = ? WHERE id = ?', [time(), 'It couldn\'t be read: ' . $e->getMessage(), $id]);
+        }
+        return $this->Get($id);
+    }
+
+    /**
+     * A source's items as one change: new ones added, known ones updated, in the source's order (`ord`). Live streams
+     * it no longer shows go; a playlist's or folder's missing entries go; other videos stay (pushed back) up to `KEEP`.
+     */
+    public function Store(array $s, array $items): void
+    {
+        $now = time();
+        $this->db->Write(function (Db $db) use ($s, $items, $now) {
+            $sid = $s['id'];
+            // Everything is "not offered" (ord + UNSEEN) until this read lists it again (ord = its place now).
+            $db->Exec('UPDATE items SET ord = ord + ? WHERE source_id = ?', [self::UNSEEN, $sid]);
+            $seen = [];
+            foreach (array_values($items) as $ord => $it)
+            {
+                $ext = (string)$it['ext_id'];
+                if ($ext === '' || isset($seen[$ext]))
+                    continue;
+                $seen[$ext] = true;
+                $adult = $s['adult'] || !empty($it['adult']);
+                $text = $it['title'] . ' ' . $it['tags'] . ' ' . mb_substr((string)$it['description'], 0, 300);
+                $category = $s['category'] !== '' ? $s['category'] : Categories::Classify($it['labels'] ?? [], $text);
+                if ($adult && $s['category'] === '' && !empty($it['adult']))
+                    $category = Categories::ADULT;
+                if (!$adult && $category === Categories::ADULT)
+                    $category = Categories::FALLBACK;
+                $db->Exec(<<<SQL
+                    INSERT INTO items (source_id, ext_id, type, title, description, thumb, play, duration, published, category, tags, adult, ord, seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (source_id, ext_id) DO UPDATE SET type = excluded.type, title = excluded.title,
+                        description = excluded.description, thumb = excluded.thumb, play = excluded.play, duration = excluded.duration,
+                        published = CASE WHEN excluded.published > 0 THEN excluded.published ELSE items.published END,
+                        category = excluded.category, tags = excluded.tags, adult = excluded.adult, ord = excluded.ord, seen_at = excluded.seen_at
+                    SQL, [$s['id'], $ext, $it['type'] === 'live' ? 'live' : 'video', mb_substr(trim((string)$it['title']), 0, 300) ?: 'Untitled',
+                    mb_substr((string)$it['description'], 0, 4000), (string)$it['thumb'], json_encode($it['play'], JSON_UNESCAPED_SLASHES),
+                    (int)$it['duration'], (int)$it['published'], $category, mb_substr((string)$it['tags'], 0, 1000), $adult ? 1 : 0, $ord, $now]);
+            }
+            $unseen = 'source_id = ? AND ord >= ' . self::UNSEEN;
+            $db->Exec("DELETE FROM items WHERE $unseen AND type = 'live'", [$sid]);
+            if (in_array($s['kind'], ['m3u', 'folder'], true))
+                $db->Exec("DELETE FROM items WHERE $unseen", [$sid]);
+            else
+            {
+                $db->Exec(<<<SQL
+                    DELETE FROM items WHERE id IN (
+                        SELECT i.id FROM items i LEFT JOIN marks m ON m.item_id = i.id
+                        WHERE i.source_id = ? AND i.ord >= ? AND m.item_id IS NULL
+                        ORDER BY i.published DESC, i.id DESC LIMIT -1 OFFSET ?)
+                    SQL, [$sid, self::UNSEEN, self::KEEP]);
+                // What's left of them goes behind what's offered now, in its old order.
+                $db->Exec('UPDATE items SET ord = ord - ? + CASE WHEN ord - ? < 1000 THEN 1000 ELSE 0 END WHERE source_id = ? AND ord >= ?',
+                    [self::UNSEEN, self::UNSEEN, $sid, self::UNSEEN]);
+            }
+            $count = (int)$db->Value('SELECT COUNT(*) FROM items WHERE source_id = ?', [$sid]);
+            $db->Exec('UPDATE sources SET refreshed_at = ?, error = NULL, item_count = ? WHERE id = ?', [$now, $count, $sid]);
+        });
+    }
+
+    /**
+     * After a source's category or adult flag changed: its items move with it at once, and the source is read again
+     * soon (refreshed_at cleared), which sorts each item with everything its source says. Switching adult off never
+     * shows an item early: one that's adult stays so until that refresh says otherwise.
+     */
+    private function Recategorize(int $id): void
+    {
+        $s = $this->Get($id);
+        $this->db->Write(function (Db $db) use ($s) {
+            foreach ($db->All('SELECT id, title, tags, description, adult, category FROM items WHERE source_id = ?', [$s['id']]) as $it)
+            {
+                $adult = $s['adult'] || (int)$it['adult'] === 1;
+                $category = $s['category'] !== '' ? $s['category'] : Categories::Classify([], $it['title'] . ' ' . $it['tags'] . ' ' . mb_substr($it['description'], 0, 300));
+                if ($adult && $s['category'] === '' && $it['category'] === Categories::ADULT)
+                    $category = Categories::ADULT;
+                if (!$adult && $category === Categories::ADULT)
+                    $category = Categories::FALLBACK;
+                $db->Exec('UPDATE items SET category = ?, adult = ? WHERE id = ?', [$category, $adult ? 1 : 0, $it['id']]);
+            }
+            $db->Exec('UPDATE sources SET refreshed_at = NULL WHERE id = ?', [$s['id']]);
+        });
+    }
+
+    // endregion
+}

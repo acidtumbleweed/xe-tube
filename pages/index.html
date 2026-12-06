@@ -1,0 +1,29 @@
+<layout title="xe-tube" script="tube">
+<div class="app">
+    <aside class="side">
+        <a class="brand" href="#/"><img src="/icon.png" alt="" width="28" height="28"> xe-tube</a>
+        <form class="search" data-search role="search">
+            <input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off">
+        </form>
+        <nav class="nav" data-nav>
+            <a href="#/" data-nav-key="home"><span class="ic">⌂</span> Home</a>
+            <a href="#/live" data-nav-key="live"><span class="ic live-dot"></span> Live TV</a>
+        </nav>
+        <h3 class="side-head">Categories</h3>
+        <nav class="nav cats" data-cats></nav>
+        <nav class="nav foot">
+            <a href="#/sources" data-nav-key="sources"><span class="ic">⚙</span> Sources</a>
+            <a href="#/settings" data-nav-key="settings"><span class="ic">☰</span> Settings</a>
+        </nav>
+        <p class="small muted updating" data-updating hidden></p>
+    </aside>
+
+    <main class="main" data-main></main>
+
+    <div class="modal" data-modal hidden>
+        <div class="dialog" role="dialog" aria-modal="true" data-dialog></div>
+    </div>
+
+    <div class="toast" data-toast hidden></div>
+</div>
+</layout>

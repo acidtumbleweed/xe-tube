@@ -1,0 +1,95 @@
+<?php
+
+namespace XeTube;
+
+/**
+ * GETs for the sources: http(s) only, a size cap, redirects followed, a short timeout. `browser` sends an ordinary
+ * browser's User-Agent (YouTube's channel pages answer it with the data we read; feeds and APIs get xe-tube's own).
+ * Tests set `$transport` (fn(string $url, array $headers): array{status: int, body: string}).
+ */
+final class Http
+{
+    public const MAX_BYTES = 8 * 1024 * 1024;
+    public const AGENT = 'xe-tube/0.1 (+https://github.com/acidtumbleweed/xe-tube)';
+    public const BROWSER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+
+    /** @var (callable(string, array): array{status: int, body: string})|null */
+    public static $transport = null;
+
+    /** The body of a 2xx answer; anything else throws SourceError with a message for the person. */
+    public static function Get(string $url, bool $browser = false, int $timeout = 20): string
+    {
+        if (!preg_match('~^https?://[^/\s]+~i', $url))
+            throw new SourceError('Only http:// and https:// addresses can be read.');
+        $headers = ['User-Agent: ' . ($browser ? self::BROWSER : self::AGENT), 'Accept-Language: en'];
+        if ($browser)
+            $headers[] = 'Cookie: CONSENT=YES+1';
+        if (self::$transport !== null)
+            $r = (self::$transport)($url, $headers);
+        else
+            $r = self::Fetch($url, $headers, $timeout);
+        if ($r['status'] === 404)
+            throw new SourceError('Not found (404): ' . self::Short($url));
+        if ($r['status'] < 200 || $r['status'] >= 300)
+            throw new SourceError(($r['status'] ? "The server answered {$r['status']}" : 'No answer') . ': ' . self::Short($url));
+        return $r['body'];
+    }
+
+    /** JSON from a GET, as an array. */
+    public static function Json(string $url): array
+    {
+        $data = json_decode(self::Get($url), true);
+        if (!is_array($data))
+            throw new SourceError('That didn\'t answer with JSON: ' . self::Short($url));
+        return $data;
+    }
+
+    private static function Fetch(string $url, array $headers, int $timeout): array
+    {
+        $http = ['method' => 'GET', 'header' => implode("\r\n", $headers), 'timeout' => $timeout, 'ignore_errors' => true,
+            'follow_location' => 1, 'max_redirects' => 5, 'protocol_version' => 1.1];
+        if (($proxy = self::Proxy($url)) !== null)
+            $http += ['proxy' => $proxy, 'request_fulluri' => str_starts_with(strtolower($url), 'http:')];
+        $ssl = ['verify_peer' => true, 'verify_peer_name' => true];
+        if (is_file((string)getenv('SSL_CERT_FILE')))
+            $ssl['cafile'] = getenv('SSL_CERT_FILE');
+        $ctx = stream_context_create(['http' => $http, 'ssl' => $ssl]);
+        $h = @fopen($url, 'r', false, $ctx);
+        if ($h === false)
+            return ['status' => 0, 'body' => ''];
+        $body = (string)stream_get_contents($h, self::MAX_BYTES + 1);
+        $meta = stream_get_meta_data($h);
+        fclose($h);
+        if (strlen($body) > self::MAX_BYTES)
+            throw new SourceError('That answer is too big to read: ' . self::Short($url));
+        // The last status line (after redirects) is the answer's.
+        $status = 0;
+        foreach ($meta['wrapper_data'] ?? [] as $line)
+            if (preg_match('~^HTTP/\S+\s+(\d{3})~', (string)$line, $m))
+                $status = (int)$m[1];
+        return ['status' => $status, 'body' => $body];
+    }
+
+    /** The proxy the environment names for this address (HTTPS_PROXY / HTTP_PROXY, minus NO_PROXY), as tcp://host:port. */
+    private static function Proxy(string $url): ?string
+    {
+        $https = str_starts_with(strtolower($url), 'https:');
+        $p = (string)($https ? (getenv('HTTPS_PROXY') ?: getenv('https_proxy')) : (getenv('HTTP_PROXY') ?: getenv('http_proxy')));
+        if ($p === '' || !preg_match('~^(?:https?://)?([^/:@\s]+):(\d+)/?$~i', $p, $m))
+            return null;
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        foreach (explode(',', (string)(getenv('NO_PROXY') ?: getenv('no_proxy'))) as $skip)
+        {
+            $skip = ltrim(strtolower(trim($skip)), '.');
+            if ($skip !== '' && ($skip === '*' || $host === $skip || str_ends_with($host, ".$skip")))
+                return null;
+        }
+        return "tcp://$m[1]:$m[2]";
+    }
+
+    public static function Short(string $url): string
+    {
+        $url = preg_replace('~[?#].*$~', '', $url);
+        return strlen($url) > 80 ? substr($url, 0, 77) . '…' : $url;
+    }
+}
