@@ -650,7 +650,11 @@ a.guide-ch:focus-visible .num { color: #fff; }
 @media (max-width: 760px) { .more-group { grid-template-columns: 1fr; } }
 
 /* region TV mode, static, volume, the retro look */
-.tv-glass { display: none; }
+.tv-glass { position: absolute; inset: 0; z-index: 3; }
+.tv-screen:has(.ph-msg) .tv-glass { display: none; }  /* a message's buttons stay clickable */
+.tv-vol { display: inline-flex; align-items: center; gap: 6px; }
+.tv-vol input { width: 90px; accent-color: var(--accent); }
+.tv-btns select[hidden] { display: none; }
 .tv-static { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; border-radius: inherit; background: #222; }
 .crt { display: none; position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .osd { z-index: 6; }
@@ -670,7 +674,6 @@ html.tv-mode .app { grid-template-columns: 1fr; }
 html.tv-mode .tv { position: fixed; inset: 0; z-index: 40; padding: 0; background: #000; display: grid; place-items: center; overflow: hidden; }
 html.tv-mode .tv-screen { width: min(100vw, calc(100vh * 16 / 9)); margin: 0; }
 html.tv-mode .tv-screen .player { border-radius: 0; box-shadow: none; }
-html.tv-mode .tv-glass { display: block; position: absolute; inset: 0; z-index: 3; }
 html.tv-mode.idle, html.tv-mode.idle * { cursor: none !important; }
 html.tv-mode .tv-bar {
     position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); width: min(1100px, 92vw); margin: 0; z-index: 41;

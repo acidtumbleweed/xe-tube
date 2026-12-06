@@ -361,14 +361,25 @@ function frame(src, title, youtube = false) {
   }
   return f;
 }
-function youTubeSrc(id, start) {
+/** YouTube's embed address. On the TV (`tv`) it has no controls of its own: it plays like a broadcast. */
+function youTubeSrc(id, start, tv = false) {
   const params = new URLSearchParams({ autoplay: '1', rel: '0', modestbranding: '1', playsinline: '1', enablejsapi: '1', origin: location.origin });
+  if (tv) { params.set('controls', '0'); params.set('disablekb', '1'); params.set('fs', '0'); params.set('iv_load_policy', '3'); }
   if (start) params.set('start', String(start));
   return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${params}`;
 }
-function videoEl() {
+/** A <video>. On the TV (`tv`) it has no controls and can't be paused: anything that pauses it (a media key, the
+ *  system's media controls) is undone, so it plays like a broadcast. */
+function videoEl(tv = false) {
   const v = document.createElement('video');
-  v.controls = true;
+  v.controls = !tv;
+  if (tv) {
+    v.disablePictureInPicture = true;
+    v.addEventListener('contextmenu', (e) => e.preventDefault());
+    v.addEventListener('pause', () => setTimeout(() => {
+      if (v.paused && !v.ended && v.isConnected && v.getAttribute('src')) v.play().catch(() => {});
+    }, 0));
+  }
   v.autoplay = true;
   v.playsInline = true;
   v.volume = vol.level / 100;
@@ -376,7 +387,7 @@ function videoEl() {
   return v;
 }
 
-function play(it, resume) {
+function play(it, resume, tvLook = false) {
   stopPlayer();
   stopPlayer = () => {};
   const box = qs('[data-player]');
@@ -384,20 +395,20 @@ function play(it, resume) {
   if (p.kind === 'youtube' && it.embed === 0) {
     playerMessage(box, 'Its owner doesn\'t let it play outside YouTube (or not where you are).', it);
   } else if (p.kind === 'youtube') {
-    const f = frame(youTubeSrc(p.id, resume), it.title, true);
+    const f = frame(youTubeSrc(p.id, resume, tvLook), it.title, true);
     box.replaceChildren(f);
     if (it.type !== 'live') youTubeProgress(f, it);
-    else stopPlayer = youTubeTalk(f, null, (code) => playerMessage(box, ytBlocked(code), it));
+    else stopPlayer = youTubeTalk(f, tvLook ? keepYouTubePlaying(f) : null, (code) => playerMessage(box, ytBlocked(code), it));
   } else if (p.kind === 'iframe') {
     box.replaceChildren(frame(p.url, it.title));
   } else {
-    const v = videoEl();
+    const v = videoEl(tvLook);
     box.replaceChildren(v);
     const src = p.kind === 'local' ? '/media/' + it.id : p.url;
     const live = it.type === 'live' || p.kind === 'hls';
     stopPlayer = attachStream(v, src, p.kind, () => playerMessage(box, live
       ? 'This stream isn\'t playing. It may be off the air, or only work in its own region.'
-      : 'This video can\'t be played here.', it), live ? STREAM_WAIT : 0);
+      : 'This video can\'t be played here.', it), live ? STREAM_WAIT : 0, tvLook ? qualityChoice : null);
     if (resume) v.addEventListener('loadedmetadata', () => { v.currentTime = resume; }, { once: true });
     if (it.type !== 'live') {
       let last = 0;
@@ -432,7 +443,7 @@ function playerMessage(box, text, it = null) {
  * which also cuts the connection.
  */
 const STREAM_WAIT = 25000;
-function attachStream(v, src, kind, fail, wait = 0) {
+function attachStream(v, src, kind, fail, wait = 0, onHls = null) {
   let hls = null;
   let over = false;
   let timer = 0;
@@ -460,10 +471,38 @@ function attachStream(v, src, kind, fail, wait = 0) {
     if (!Hls.isSupported()) return v.canPlayType('application/vnd.apple.mpegurl') ? native() : giveUp();
     hls = new Hls({ maxBufferLength: 30, manifestLoadingTimeOut: 15000, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 2 });
     hls.on(Hls.Events.ERROR, (_, x) => { if (x.fatal) giveUp(); });
+    onHls?.(hls, Hls);
     hls.loadSource(src);
     hls.attachMedia(v);
   }).catch(() => (v.canPlayType('application/vnd.apple.mpegurl') ? native() : giveUp()));
   return stop;
+}
+
+/** YouTube on the TV: a pause (state 2) that didn't come from xe-tube is undone. Returns the info handler to call. */
+function keepYouTubePlaying(f) {
+  return (info) => {
+    if (info?.playerState === 2) f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [], id: 'xt', channel: 'widget' }), '*');
+  };
+}
+
+/** The TV bar's Quality choice for a stream that offers more than one (hls.js levels): Auto or a height. */
+function qualityChoice(hls, Hls) {
+  const sel = qs('[data-quality]');
+  if (!sel) return;
+  sel.hidden = true;
+  sel.onchange = null;
+  hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    if (!sel.isConnected) return;
+    const seen = new Set();
+    const opts = [['-1', 'Auto']];
+    hls.levels.map((l, i) => [i, l.height]).filter(([, h]) => h).sort((a, b) => b[1] - a[1])
+      .forEach(([i, h]) => { if (!seen.has(h)) { seen.add(h); opts.push([String(i), h + 'p']); } });
+    if (opts.length < 3) return;
+    sel.replaceChildren(...opts.map(([v, t]) => new Option(t, v)));
+    sel.value = '-1';
+    sel.hidden = false;
+    sel.onchange = () => { hls.currentLevel = Number(sel.value); sel.blur(); };
+  });
 }
 
 let hlsPromise = null;
@@ -631,7 +670,14 @@ async function tune(number) {
   qs('[data-retro]', el).classList.toggle('on', retro());
   const glass = qs('[data-glass]', el);
   glass.onclick = () => { osdInfo(); wake(); };
-  glass.ondblclick = () => tvMode(false);
+  glass.ondblclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
+  qs('[data-mute]', el).onclick = toggleMute;
+  const range = qs('[data-vol-range]', el);
+  range.oninput = () => { vol.level = Number(range.value); vol.muted = false; keepVolume(); applyVolume(); showVolume(); };
+  // Let go of the slider once it's set, so ↑/↓ change channel again (the TV's keys skip inputs).
+  range.onchange = () => range.blur();
+  range.onpointerup = () => range.blur();
+  drawVolumeControl();
   if (retro()) tvStatic(550);
   else qs('[data-screen]', el)?.classList.add('tuned');
   runChannel(d);
@@ -660,7 +706,7 @@ function runChannel(d) {
   const box = qs('[data-player]');
   if (!box) return;
   if (d.live) {
-    play({ ...d.live, type: 'live' }, 0);
+    play({ ...d.live, type: 'live' }, 0, true);
     return;
   }
   const slot = d.now;
@@ -849,10 +895,12 @@ function playAt(box, slot, offset, d) {
   const save = () => { if (s.len && s.pos !== null) post(`/api/progress/${slot.id}`, { position: s.pos, length: s.len }).catch(() => {}); };
   const start = Math.max(0, Math.floor(offset));
   if (p.kind === 'youtube') {
-    const f = frame(youTubeSrc(p.id, start), slot.title, true);
+    const f = frame(youTubeSrc(p.id, start, true), slot.title, true);
     box.replaceChildren(f);
+    const keep = keepYouTubePlaying(f);
     const send = (func, args = []) => f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 'xt', channel: 'widget' }), '*');
     const stop = youTubeTalk(f, (info) => {
+      keep(info);
       if (typeof info.currentTime === 'number') s.pos = info.currentTime;
       if (typeof info.duration === 'number' && info.duration > 0) s.len = info.duration;
       if (typeof info.playerState === 'number') { s.playing = info.playerState === 1 || info.playerState === 3; s.ended = info.playerState === 0; }
@@ -873,7 +921,7 @@ function playAt(box, slot, offset, d) {
     if (!peertube) tvNote('This one plays from its beginning: its player can\'t start part-way through.');
     return { pos: () => null, playing: () => false, ended: () => false, seek: () => {}, stop: () => {} };
   }
-  const v = videoEl();
+  const v = videoEl(true);
   box.replaceChildren(v);
   const src = p.kind === 'local' ? '/media/' + slot.id : p.url;
   const fail = () => {
@@ -882,7 +930,7 @@ function playAt(box, slot, offset, d) {
       box.replaceChildren(frame(p.fallback.url, slot.title));
     } else playerMessage(box, 'This programme can\'t be played here. The next one starts on time.');
   };
-  const stopStream = attachStream(v, src, p.kind, fail, p.kind === 'hls' ? STREAM_WAIT : 0);
+  const stopStream = attachStream(v, src, p.kind, fail, p.kind === 'hls' ? STREAM_WAIT : 0, qualityChoice);
   v.addEventListener('loadedmetadata', () => {
     // Where it should be by now (loading took a moment).
     const at = Math.max(0, serverNow() - slot.startsAt);
@@ -962,6 +1010,9 @@ if ('mediaSession' in navigator) {
   try {
     navigator.mediaSession.setActionHandler('nexttrack', onTv((d) => tune(d.nextChannel)));
     navigator.mediaSession.setActionHandler('previoustrack', onTv((d) => tune(d.prev)));
+    // The TV can't be paused; on-demand videos can.
+    navigator.mediaSession.setActionHandler('pause', () => { if (state.view !== 'tv') qs('[data-player] video')?.pause(); });
+    navigator.mediaSession.setActionHandler('play', () => { qs('[data-player] video')?.play().catch(() => {}); });
   } catch { /* not supported here */ }
 }
 
@@ -1004,7 +1055,16 @@ function toggleMute() {
   showVolume();
 }
 let volTimer = 0;
+/** The TV bar's volume: the mute button and the slider follow the volume however it was changed. */
+function drawVolumeControl() {
+  const off = vol.muted || vol.level === 0;
+  const b = qs('[data-mute]');
+  if (b) { b.textContent = off ? '🔇' : vol.level < 40 ? '🔉' : '🔊'; b.title = (off ? 'Sound on' : 'Mute') + ' (M)'; }
+  const r = qs('[data-vol-range]');
+  if (r) r.value = String(vol.level);
+}
 function showVolume() {
+  drawVolumeControl();
   const el = qs('[data-vol]');
   if (!el) return;
   const off = vol.muted || vol.level === 0;

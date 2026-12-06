@@ -1,7 +1,7 @@
 <div class="tv" data-tune="{tune}">
     <div class="tv-screen" data-screen>
         <div class="player" data-player></div>
-        <div class="tv-glass" data-glass title="Click: what's on · double-click: leave TV mode"></div>
+        <div class="tv-glass" data-glass title="Click: what's on · double-click: TV mode"></div>
         <canvas class="tv-static" data-static width="320" height="180" hidden></canvas>
         <div class="crt" aria-hidden="true"></div>
         <div class="osd" data-osd hidden></div>
@@ -18,6 +18,8 @@
         <div class="tv-btns">
             <button type="button" class="btn small" data-ch="{down}" title="Channel down (↓)">▼</button>
             <button type="button" class="btn small" data-ch="{up}" title="Channel up (↑)">▲</button>
+            <span class="tv-vol"><button type="button" class="btn small" data-mute title="Mute (M)">🔊</button><input type="range" min="0" max="100" step="5" data-vol-range aria-label="Volume" title="Volume (← →)"></span>
+            <select class="btn small" data-quality aria-label="Quality" title="Quality" hidden></select>
             <a class="btn small" href="#/tv" title="Guide (G)">Guide</a>
             <button type="button" class="btn small" data-retro title="An old TV's look (R)">📼 Retro</button>
             <button type="button" class="btn small accent" data-tvmode title="The whole screen, like a TV (F)"><span class="enter">⛶ TV mode</span><span class="leave">Exit TV mode</span></button>

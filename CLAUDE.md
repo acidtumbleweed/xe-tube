@@ -52,8 +52,13 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   (`spatial` in tube.js: sideways stays in its row; the guide pages by three hours at its edges; the TV page keeps ↑/↓
   for channels, ←/→ for volume; real remotes' keys = `REMOTE_UP`/`REMOTE_DOWN`, Guide, Info, Exit, MediaLast, and the Media
   Session's next/previous track; their volume keys stay the system's); Enter picks. A new screen must work with the keys alone and show focus clearly (`--focus`).
+- **The TV plays like a broadcast**: no pause or seek, no player controls (`videoEl(true)` undoes any pause;
+  `youTubeSrc(..., true)` = controls=0/disablekb + `keepYouTubePlaying`; the Media Session's pause is ignored there).
+  Only volume (🔊 + slider, `drawVolumeControl`) and, for HLS with several levels, Quality (`qualityChoice`, hls.js
+  levels) in the bar. A `.tv-glass` covers the picture always (hidden only under a `.ph-msg` so its buttons work), so a
+  click never gives the keys to YouTube's iframe; bar inputs blur after use so ↑/↓ stay channels.
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
-  change keeps it); a `.tv-glass` over the player keeps the keys from YouTube's iframe. Volume = YouTube postMessage /
+  change keeps it). Volume = YouTube postMessage /
   `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;
   changing channel = `.tv-screen.switching` (picture softened) + the `tune-card` number, then `.tuned` fades the new one in;
   static (the `[data-static]` canvas, drawn at half the screen size, never stretched from a tiny one) is kept for no

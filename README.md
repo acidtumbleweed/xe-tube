@@ -75,7 +75,12 @@ mutes it too).
 
 - **↑ / ↓** (or Page Up / Page Down) change channel, **digits** (the number pad too) tune straight to one, **Enter**
   tunes at once, **Backspace** goes back to the last, **G** opens the guide, **I** shows what's on.
-- **← / →** (or + / −) turn the volume up and down with an on-screen bar, **M** mutes. The level is remembered.
+- It plays like a broadcast: no pause, no seeking and no player controls on the picture (YouTube's are hidden; a media
+  key or the system's controls can't pause it either). Clicking the picture shows what's on, a double-click switches TV
+  mode, and the keys always stay with the TV. On-demand (Watch) keeps its full player.
+- **← / →** (or + / −) turn the volume up and down with an on-screen bar, **M** mutes, or use 🔊 and the slider in the
+  bar. The level is remembered. A live stream that comes in several qualities gets a **Quality** choice there (Auto by
+  default).
 - **TV mode** (**F** or ⛶ TV mode): the channel fills the screen like a television, the bar and the mouse pointer hide
   until you move, the number and what's on show in the corner on each change, and switching channel shows a burst of
   static. **Esc** or a double-click leaves it.
