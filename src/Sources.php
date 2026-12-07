@@ -395,8 +395,20 @@ final class Sources
         $s = $this->Get($id);
         if ($url !== '' && ($s['config']['guide_url'] ?? '') !== $url)
             $this->db->Exec('UPDATE sources SET config = ? WHERE id = ?', [json_encode(['guide_url' => $url] + $s['config'], JSON_UNESCAPED_SLASHES), $id]);
+        $epg = new Epg($this->db);
         if ($url !== '')
-            (new Epg($this->db))->Update($url);
+            $epg->Update($url);
+        $epg->UpdateAdded();
+    }
+
+    /** The playlists' own guides: url => the playlists' names. */
+    public function PlaylistGuides(): array
+    {
+        $out = [];
+        foreach ($this->All() as $s)
+            if ($s['kind'] === 'm3u' && ($u = (string)($s['config']['guide'] ?? '') ?: (string)($s['config']['guide_url'] ?? '')) !== '')
+                $out[$u][] = $s['name'];
+        return $out;
     }
 
     /**

@@ -123,6 +123,13 @@ are read piece by piece) and keeps the next day and a half for your streams. Whe
 guide lays its programmes out like any other channel's. Guides are made by third parties and cover some countries far
 better than others: a stream without a match shows "Live" as before.
 
+The guide a playlist names often covers only some of its streams (iptv-org's names one US guide for every country).
+**Sources → Programme guides** lists each guide with how its last read went and how many of your streams it covers,
+and lets you **add guides of your own** (the address of any XMLTV file, .xml or .xml.gz, up to 12). Other guides use
+their own channel ids, so streams are also matched by **name** (quality marks like "(1080p)" aside); a name two of a
+guide's channels share matches neither, and names like "News" alone match nothing. Your guides go with you when you
+move to another computer.
+
 **Live TV** has a row per category with its first 24 channels and how many there are; **See all** (or **Every
 channel**) opens the whole list as a grid, 60 at a time with Show more. The region, country, status and sort choice
 at the top of the page applies to the rows, the full lists and the playlist pages alike, and is remembered.

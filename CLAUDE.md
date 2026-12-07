@@ -132,7 +132,12 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   URL, `Http::Download` to a temp file ≤ `MAX_BYTES`, `Read` = XMLReader one element at a time, gzip or not, only keys
   some stream wants (play.epg = tvg-id; `Key` drops "@feed", lowercases), `BEHIND`..`AHEAD`). Shown by `Views::Cards`
   (one `NowNext` per page: "Now: …"), `Tv::Tune` `programme` (bar + tube.js `liveProgramme`) and `Tv::Guide`
-  `programmes` (blocks). A failing guide never fails the playlist. Keep the guide test green.
+  `programmes` (blocks). A failing guide never fails the playlist. **The person's own guides** = setting `Epg::ADDED`
+  (≤ `MAX_ADDED`; `Add`/`Remove`/`UpdateAdded`, read with the playlists in `Sources::ReadGuide`; POST /api/guides/add|
+  remove|read; Sources → Programme guides = `Views::Guides` over `Epg::List` + `Sources::PlaylistGuides`, tube.js
+  `wireGuides`). **Matching**: by id (`Key`) or by name (`NameKey`: `Networks::Words`, '' when only `GENERIC` words;
+  `Read` maps a guide's `<channel>` display-names to streams, a name two channels share matches neither); a stream
+  without a tvg-id is keyed `name:…` (`ItemKey`, used by `Catalog::Card`'s `epg`). Keep the guide test green.
 - **Shows** (`Episodes` = parsing titles/file names, `Shows`, `Fetch\TvMaze`; table `shows`, items.show_id/season/
   episode/ep_title/episodes): `Shows::Retag` after every read and `Recategorize` (videos only; a group is a show when
   episodic or ≥2 videos with different own titles; bump `Shows::VERSION` when the rules change: all re-tagged on start).

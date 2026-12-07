@@ -1134,6 +1134,24 @@ test('programme guides: a playlist\'s XMLTV guide gives its streams now and next
     same('Morning News', $live->Tune($number)['programme']['now']['title'], 'the TV knows the programme');
     $row = array_values(array_filter($live->Guide()['channels'], fn($c) => $c['number'] === $number))[0];
     same(['Morning News', 'Cooking'], array_column($row['programmes'], 'title'), 'the guide lays them out');
+    // A guide of your own, with ids of its own: matched by display-name; a name two of its channels share matches neither.
+    $mine = '<?xml version="1.0"?><tv><channel id="bravo-1"><display-name>Bravo HD</display-name></channel>'
+        . '<channel id="x-1"><display-name>Alpha</display-name></channel><channel id="x-2"><display-name>Alpha</display-name></channel>'
+        . '<programme channel="bravo-1" start="' . $at($t0 - 600) . '" stop="' . $at($t0 + 3000) . '"><title>Bravo Tonight</title></programme>'
+        . '<programme channel="x-1" start="' . $at($t0 - 600) . '" stop="' . $at($t0 + 3000) . '"><title>Wrong Alpha</title></programme></tv>';
+    $web['https://mine.example/guide.xml'] = $mine;
+    $epg = new Epg($db);
+    refused(fn() => $epg->Add('ftp://nope'), 'http:// or https://');
+    same('', $epg->Add('https://mine.example/guide.xml'), 'added and read');
+    same('name:bravo', Epg::Key((array_column($cat = (new Catalog($db, new Taste($db)))->Source($sid)['items'], 'epg', 'title'))['Bravo']), 'a stream without a tvg-id is keyed by its name');
+    same('Bravo Tonight', $epg->NowNext(['name:bravo'])['name:bravo']['now']['title'], 'matched by name');
+    same('Morning News', $epg->NowNext(['Alpha.fr'])['alpha.fr']['now']['title'], 'an ambiguous name leaves the right one alone');
+    $list = array_column($epg->List($s->PlaylistGuides()), null, 'url');
+    same([true, 1, ''], [$list['https://mine.example/guide.xml']['yours'], $list['https://mine.example/guide.xml']['channels'], $list['https://mine.example/guide.xml']['error']], 'listed as yours, one channel here');
+    same([$s->Get($sid)['name']], [$list['https://guide.example/epg.xml.gz']['from']], 'the playlist\'s own, named by it');
+    same('', Epg::NameKey('News HD'), 'too common a name');
+    $epg->Remove('https://mine.example/guide.xml');
+    same([[], 0], [$epg->Added(), (int)$db->Value("SELECT COUNT(*) FROM epg WHERE guide = 'https://mine.example/guide.xml'")], 'removed with its programmes');
     same(null, Epg::Time('nope'), 'a bad time');
     same(gmmktime(18, 30, 0, 12, 6, 2026), Epg::Time('20261206193000 +0100'), 'zones');
 });

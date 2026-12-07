@@ -97,6 +97,8 @@ final class Views
         $s = $this->Now() - $ts;
         if ($s < 0)
             return '';
+        if ($s < 60)
+            return 'just now';
         if ($s < 3600)
             return self::Plural(max(1, (int)round($s / 60)), 'minute', 'minutes') . ' ago';
         if ($s < 86400)
@@ -868,7 +870,20 @@ final class Views
             'more' => array_map(fn($c, $list) => ['icon' => Categories::Icon($c), 'label' => Categories::Label($c), 'items' => $list],
                 array_keys($m = $this->sources->MoreOffered()), $m),
             'iptv' => $this->settings->IptvOrg() ? $this->sources->IptvOrgOffered() : [],
+            'guides' => $this->Guides(),
+            'hasLive' => (bool)array_filter($all, fn($s) => $s['kind'] === 'm3u'),
         ];
+    }
+
+    /** The programme guides (`Epg::List`) as the Sources page shows them. */
+    private function Guides(): array
+    {
+        return array_map(fn($g) => $g + [
+            'host' => (string)parse_url($g['url'], PHP_URL_HOST),
+            'note' => $g['from'] !== '' ? 'Named by ' . $g['from'] : 'Added by you',
+            'status' => $g['error'] !== '' ? $g['error'] : ($g['readAt'] ? 'Read ' . $this->Ago($g['readAt']) . ' · ' . self::Plural($g['channels'], 'channel', 'channels') . ' here with programmes' : 'Not read yet'),
+            'bad' => $g['error'] !== '' || ($g['readAt'] && !$g['channels']),
+        ], ($this->tv)()->Epg()->List($this->sources->PlaylistGuides()));
     }
 
     /**

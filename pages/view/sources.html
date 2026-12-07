@@ -37,6 +37,23 @@
         <div class="input-row iptv-country"><input data-iptv-country maxlength="2" placeholder="us" aria-label="Country code" spellcheck="false" autocomplete="off"><button type="button" class="btn small" data-iptv-country-add>Add a country's channels</button><span class="muted small">Two letters: us, gb, ca, de, fr…</span></div>
     </details>
     </if>
+    <if cond="{hasLive}">
+    <details class="panel more-channels guides" data-guides>
+        <summary><h2>Programme guides</h2><span class="muted small">What's on, and when, for live streams: XMLTV guides.</span></summary>
+        <p class="muted small">A playlist may name a guide of its own, but most cover only some of its channels. Add more
+            guides (the address of an XMLTV file, .xml or .xml.gz) and streams are matched to their channels by id or by
+            name. Guides are made by third parties: use ones you trust. They're read twice a day.</p>
+        <if cond="{guides}">
+        <ul class="guide-list"><foreach collection="{guides}" as="g">
+            <li><span class="gl-main"><b>{g[host]}</b> <span class="muted small">{g[note]}</span>
+                <span class="small gl-url">{g[url]}</span>
+                <if cond="{g[bad]}"><span class="small bad-text">{g[status]}</span><else /><span class="small good-text">{g[status]}</span></if></span>
+                <if cond="{g[yours]}"><button type="button" class="btn small" data-guide-remove="{g[url]}">Remove</button></if></li>
+        </foreach></ul>
+        </if>
+        <form class="input-row guide-add" data-guide-add><input name="url" type="url" required placeholder="https://…/guide.xml.gz" aria-label="Guide address" spellcheck="false" autocomplete="off"><button type="submit" class="btn small accent">Add a guide</button><button type="button" class="btn small" data-guides-read>↻ Read the guides now</button><span class="small" data-guide-msg></span></form>
+    </details>
+    </if>
     <div class="toolbar">
         <input type="search" placeholder="Filter sources" data-filter>
         <span class="grow"></span>

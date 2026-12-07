@@ -1550,6 +1550,34 @@ async function channelForm(id) {
 
 // region sources
 
+/** Sources → Programme guides: add, remove, read them all now. The panel stays open when the page is drawn again. */
+function wireGuides(el) {
+  const box = qs('[data-guides]', el);
+  if (!box) return;
+  const form = qs('[data-guide-add]', box);
+  const msg = qs('[data-guide-msg]', box);
+  const again = async () => { await sourcesView(); qs('[data-guides]')?.setAttribute('open', ''); };
+  const busy = (text) => { msg.className = 'small muted'; msg.replaceChildren(tpl('updating', { text })); qsa('button', box).forEach((b) => { b.disabled = true; }); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    busy('Reading the guide (a big one takes a minute)…');
+    try {
+      const r = await post('/api/guides/add', { url: form.url.value });
+      r.error ? toast(`Added, but it didn't read: ${r.error}`, true) : toast('Guide added.');
+      await again();
+    } catch (err) { msg.className = 'small bad-text'; msg.textContent = err.message; qsa('button', box).forEach((b) => { b.disabled = false; }); }
+  };
+  qs('[data-guides-read]', box).onclick = async () => {
+    busy('Reading every guide…');
+    try { await post('/api/guides/read'); toast('Guides read.'); } catch (err) { toast(err.message, true); }
+    await again();
+  };
+  qsa('[data-guide-remove]', box).forEach((b) => b.onclick = async () => {
+    if (!await confirmBox('Remove this guide?', b.dataset.guideRemove, 'Remove')) return;
+    try { await post('/api/guides/remove', { url: b.dataset.guideRemove }); await again(); } catch (err) { toast(err.message, true); }
+  });
+}
+
 async function sourcesView() {
   const el = await draw('/view/sources');
   if (!el) return;
@@ -1589,6 +1617,7 @@ async function sourcesView() {
     }
   };
 
+  wireGuides(el);
   const rows = qs('[data-rows]', el);
   const redraw = async (tr) => tr.replaceWith(frag(await view('/view/source-row/' + tr.dataset.id)));
   qs('[data-filter]', el).oninput = (e) => {

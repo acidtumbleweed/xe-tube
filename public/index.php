@@ -207,6 +207,22 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
                 $s = $sources->AddIptvOrg((string)($b['kind'] ?? ''), (string)($b['code'] ?? ''));
                 session_write_close();
                 json_out(['source' => $sources->Refresh($s['id'])]);
+            case $path === '/api/guides/add':
+                // A programme guide of the person's: added, then read (a big guide takes a while).
+                set_time_limit(300);
+                session_write_close();
+                json_out(['error' => $tv()->Epg()->Add((string)($b['url'] ?? ''))]);
+            case $path === '/api/guides/remove':
+                $tv()->Epg()->Remove((string)($b['url'] ?? ''));
+                json_out(['ok' => true]);
+            case $path === '/api/guides/read':
+                set_time_limit(600);
+                session_write_close();
+                $epg = $tv()->Epg();
+                foreach (array_keys($sources->PlaylistGuides()) as $url)
+                    $epg->Update($url, true);
+                $epg->UpdateAdded(true);
+                json_out(['ok' => true]);
             case $path === '/api/tv/channels/arrange':
                 json_out(['count' => $tv()->Arrange((string)($b['by'] ?? ''))]);
             case $path === '/api/sources/restore':

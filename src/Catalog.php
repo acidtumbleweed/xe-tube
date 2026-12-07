@@ -457,7 +457,7 @@ final class Catalog
             'extId' => (string)($r['ext_id'] ?? ''),
             'country' => $r['type'] === 'live' ? (string)(json_decode((string)$r['play'], true)['country'] ?? '') : '',
             'geo' => $r['type'] === 'live' && !empty(json_decode((string)$r['play'], true)['geo']),
-            'epg' => $r['type'] === 'live' ? (string)(json_decode((string)$r['play'], true)['epg'] ?? '') : '',
+            'epg' => $r['type'] === 'live' ? Epg::ItemKey((array)json_decode((string)$r['play'], true), (string)$r['title']) : '',
             'checked' => (string)($r['check_status'] ?? ''),
         ];
     }

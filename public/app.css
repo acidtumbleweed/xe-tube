@@ -1031,3 +1031,11 @@ a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 
     .tv-screen.switching .player { filter: none; }
     .tv-screen.tuned .player, .tune-card, .tune-dots i { animation: none; }
 }
+
+/* Sources → Programme guides */
+.guide-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.guide-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--panel-2); }
+.gl-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.gl-url { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide-add { margin-top: 10px; flex-wrap: wrap; }
+.guide-add input { flex: 1; min-width: 260px; }
