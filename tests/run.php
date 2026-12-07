@@ -378,6 +378,9 @@ test('library (18+): adult only, key sent only as a header and never shown, vide
         $tv->Sync();
         same(1, (int)$db->Value('SELECT COUNT(*) FROM channels WHERE source_id = ?', [$src['id']]), 'a TV channel of its own (clicks reach its player there)');
         same('https://site.example/v/3', Views::External(json_decode($rows['3']['play'], true)), 'opens its page on the site');
+        $db->Exec("UPDATE items SET play = '{\"kind\":\"iframe\",\"url\":\"https://player.example/e/3\"}' WHERE ext_id = '3'");
+        $s->MarkClickIn();
+        same(true, json_decode($db->Value("SELECT play FROM items WHERE ext_id = '3'"), true)['browser'] ?? null, 'one stored before the mark gets it at start');
         same(strtotime('2026-11-30'), (int)$rows['7153684']['published'], 'date');
         $seen = [];
         $second = $s->Add('library', 'performer: Alex', []);

@@ -542,6 +542,16 @@ final class Sources
         $this->db->SetSetting('playlists_version', self::PLAYLISTS_VERSION);
     }
 
+    /**
+     * On every start: library videos stored before their player was marked click-in (`play.browser`) get the mark, so
+     * the watch page and the TV hand them the clicks without waiting for the source's next read. Matches nothing after.
+     */
+    public function MarkClickIn(): void
+    {
+        $this->db->Exec("UPDATE items SET play = json_set(play, '$.browser', json('true')) WHERE json_extract(play, '$.kind') = 'iframe'
+            AND json_extract(play, '$.browser') IS NULL AND source_id IN (SELECT id FROM sources WHERE kind = 'library')");
+    }
+
     public function SortAgain(): void
     {
         if ((int)$this->db->Setting('categories_version', 1) >= Categories::VERSION)
