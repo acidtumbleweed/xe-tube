@@ -373,7 +373,13 @@ test('library (18+): adult only, key sent only as a header and never shown, vide
         same(['3', '7153684'], $ids, 'only https players');
         same([1, 754, 'https://img.example/1.jpg'], [(int)$rows['7153684']['adult'], (int)$rows['7153684']['duration'], $rows['7153684']['thumb']], 'adult, 12:34, thumbnail');
         ok(str_contains($rows['7153684']['tags'], 'Outdoor') && str_contains($rows['7153684']['tags'], 'Alex'), 'tags and performers as words');
-        same(['kind' => 'iframe', 'url' => 'https://player.example/e/3', 'page' => 'https://site.example/v/3'], json_decode($rows['3']['play'], true), 'its player, its page');
+        same(['kind' => 'iframe', 'url' => 'https://player.example/e/3', 'page' => 'https://site.example/v/3', 'browser' => true], json_decode($rows['3']['play'], true), 'its player, its page, plays in a browser');
+        $tv = new Tv($db, new Catalog($db, new Taste($db), true), true);
+        $tv->Sync();
+        same(0, (int)$db->Value('SELECT COUNT(*) FROM channels WHERE source_id = ?', [$src['id']]), 'no TV channel of its own');
+        $tv->Create(['name' => 'Everything', 'sources' => [$src['id']], 'categories' => [], 'words' => [], 'order' => 'newest']);
+        $tv->Plan();
+        same(0, (int)$db->Value('SELECT COUNT(*) FROM schedule s JOIN items i ON i.id = s.item_id WHERE i.source_id = ?', [$src['id']]), 'never planned on the TV, even in a mix');
         same('https://site.example/v/3', Views::External(json_decode($rows['3']['play'], true)), 'opens its page on the site');
         same(strtotime('2026-11-30'), (int)$rows['7153684']['published'], 'date');
         $seen = [];

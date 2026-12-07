@@ -378,7 +378,7 @@ final class Views
             'actions' => $this->Actions($it),
             'more' => $this->Cards($it['more']),
             'similar' => $this->Cards($it['similar']),
-            'player' => self::Json(['id' => $it['id'], 'type' => $it['type'], 'title' => $it['title'], 'play' => $it['play'], 'embed' => $it['embed'],
+            'player' => self::Json(['id' => $it['id'], 'type' => $it['type'], 'title' => $it['title'], 'thumb' => (string)$it['thumb'], 'play' => $it['play'], 'embed' => $it['embed'],
                 'resume' => $resume, 'external' => self::External($it['play'] ?? [])]),
         ];
     }

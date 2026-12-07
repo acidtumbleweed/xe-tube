@@ -80,6 +80,9 @@ final class Tv
         $builtins = [];
         foreach ($this->db->All('SELECT id, kind, name, category, builtin FROM sources') as $s)
         {
+            // Its videos play only in a web browser (they wait for a tap the TV never passes on): no channel.
+            if (in_array($s['kind'], Sources::BROWSER_KINDS, true))
+                continue;
             if ($s['builtin'] !== null)
                 $builtins[$s['builtin']] = (int)$s['id'];
             $cat = $s['category'] !== '' ? $s['category'] : 'more';
@@ -645,7 +648,7 @@ final class Tv
     {
         $rules = json_decode($c['rules'], true) ?: [];
         $sql = 'SELECT i.id, i.source_id, i.published, i.ord, i.duration, a.at ' . Catalog::FROM . ' LEFT JOIN aired a ON a.channel_id = ? AND a.item_id = i.id WHERE '
-            . Catalog::Filter($this->adult, [], true) . " AND i.type = 'video' AND (i.embed IS NULL OR i.embed > 0) AND i.source_id NOT IN (' . self::REFUSED_SQL . ') AND i.duration <= " . self::MAX_LENGTH . ' AND (i.duration = 0 OR i.duration >= 30)';
+            . Catalog::Filter($this->adult, [], true) . " AND i.type = 'video' AND (i.embed IS NULL OR i.embed > 0) AND json_extract(i.play, '$.browser') IS NULL AND i.source_id NOT IN (' . self::REFUSED_SQL . ') AND i.duration <= " . self::MAX_LENGTH . ' AND (i.duration = 0 OR i.duration >= 30)';
         $args = [$c['id']];
         if ($c['kind'] === 'source')
         {

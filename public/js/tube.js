@@ -415,6 +415,15 @@ function play(it, resume, tvLook = false) {
       const quiet = youTubeTalk(f, tvLook ? keepYouTubePlaying(f) : null, (code) => playerMessage(box, ytBlocked(code), it));
       stopPlayer = () => { quiet(); unload(f); };
     }
+  } else if (p.kind === 'iframe' && p.browser && !it.here) {
+    // Another site's player that needs a real browser (`play.browser`): the browser first, here only if asked.
+    const m = tpl('player-browser');
+    const img = qs('[data-poster]', m);
+    if (it.thumb) { img.src = it.thumb; img.hidden = false; }
+    qs('[data-open]', m).dataset.open = externalUrl(it) || p.url;
+    qs('[data-here]', m).onclick = () => play({ ...it, here: true }, resume, tvLook);
+    box.replaceChildren(m);
+    qs('[data-open]', m).focus({ preventScroll: true });
   } else if (p.kind === 'iframe') {
     const f = frame(p.url, it.title);
     box.replaceChildren(f);

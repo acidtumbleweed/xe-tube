@@ -220,7 +220,9 @@ hides it in one click (a red ring = shown), without asking again.
 
 The **video library** kind is an adult catalogue reached through RapidAPI: sign up there, subscribe to the library's plan
 (a free one exists) and paste your RapidAPI key when you add it (later library sources reuse it). The key is sent only
-as a header to that API, never shown on a page, and travels with a backup only inside the drive vault.
+as a header to that API, never shown on a page, and travels with a backup only inside the drive vault. Its player
+(another site's) waits for a tap and opens ad windows, which only a web browser gives it: **Play in your browser** opens
+the video there (**Try playing it here** is still offered), and its videos stay off the TV.
 
 ## How it learns
 

@@ -7,7 +7,9 @@ use XeTube\SourceError;
 
 /**
  * An 18+ video library reached through RapidAPI (a catalogue with a search and a permanent embedded player per video;
- * the person brings their own RapidAPI key). Everything it lists is adult. Played in the library's own embedded player.
+ * the person brings their own RapidAPI key). Everything it lists is adult. Its player (another site's, inside it) waits
+ * for a tap and opens ad windows, which the desktop window can't give it: `play.browser` = it plays in the person's web
+ * browser (the watch page offers that first, trying it here second), and it never goes on the TV.
  *
  * config: {key: "RapidAPI key", host?: "…p.rapidapi.com", query?, tags?, categories?, performers?, studios?,
  *          sort?: newest | popular | longest}
@@ -134,7 +136,7 @@ final class Library
             'title' => mb_substr(trim((string)($v['title'] ?? '')), 0, 300),
             'description' => mb_substr(trim((string)($v['description'] ?? '')), 0, 2000),
             'thumb' => $thumb,
-            'play' => ['kind' => 'iframe', 'url' => $play, 'page' => preg_match('~^https://\S+$~', $page) ? $page : $play],
+            'play' => ['kind' => 'iframe', 'url' => $play, 'page' => preg_match('~^https://\S+$~', $page) ? $page : $play, 'browser' => true],
             'duration' => self::Seconds($v['duration'] ?? $v['duration_seconds'] ?? $v['length'] ?? 0),
             'published' => is_numeric($when) ? (int)$when : (int)strtotime((string)$when),
             'labels' => [],
