@@ -1,7 +1,7 @@
 {
     "id": "com.acidtumbleweed.xetube",
     "name": "xe-tube",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "description": "Your own on-demand TV: the channels, collections, playlists and folders you choose, sorted into categories that learn what you like.",
     "docroot": "public",
     "entry": "public/index.php",
