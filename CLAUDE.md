@@ -70,7 +70,8 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
   change keeps it). It's the whole app's: F (or the top bar's 📺 `data-tvmode-top`) on any page, it stays on while you
   move between pages (`route` only sets `html.on-channel`), the top bar hides only on a channel page; other pages get
-  the 10-foot look under `html.tv-mode:not(.on-channel)` (zoomed, banner top bar, thick focus). Volume = YouTube postMessage /
+  the 10-foot look under `html.tv-mode:not(.on-channel)`; in TV mode #/tv (Guide tab, G, Guide) becomes `#/tv/<lastChannel()>`
+  with `tv.openGuide` (the guide over the picture; localStorage `xe-tube-channel`; the plain guide page only before any channel) (zoomed, banner top bar, thick focus). Volume = YouTube postMessage /
   `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;
   changing channel = `.tv-screen.switching` (picture softened) + the `tune-card` number, then `.tuned` fades the new one in;
   static (the `[data-static]` canvas, drawn at half the screen size, never stretched from a tiny one) is kept for no

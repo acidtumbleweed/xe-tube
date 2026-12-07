@@ -95,6 +95,8 @@ mutes it too).
   default).
 - **TV mode** (**F** anywhere, 📺 in the top bar or ⛶ on a channel): the whole app becomes the TV, full screen and
   larger, to use from the couch with the arrow keys and Enter; it stays on as you go from Home to the guide to a channel.
+  There the guide (the Guide tab, **G** or a remote's Guide key) is a cable box's: back on the channel you watched last,
+  with the guide over the picture.
   On a channel it fills the screen like a television, the bar and the mouse pointer hide
   until you move, the number and what's on show in the corner on each change, and switching channel shows a burst of
   static. The bar becomes a cable box's banner across the bottom (the number in its box, what's on, the clock). **Esc**

@@ -608,7 +608,13 @@ function youTubeProgress(f, it) {
 // is now. The clock is the server's (`skew`). A programme that runs behind (YouTube's ads stop its clock) either uses its
 // break (absorb: it finishes, running over if it must) or skips ahead to where it should be (strict).
 
-const tv = { skew: 0, last: null, number: null, digits: '', digitTimer: 0, osdTimer: 0, data: null, target: null, tuneSeq: 0, flipTimer: 0, abort: null };
+const tv = { skew: 0, last: null, number: null, digits: '', digitTimer: 0, osdTimer: 0, data: null, target: null, tuneSeq: 0, flipTimer: 0, abort: null, openGuide: false };
+const LAST_CHANNEL = 'xe-tube-channel';
+/** The channel watched last (this visit, else the last one), or null. */
+function lastChannel() {
+  if (tv.number) return tv.number;
+  try { return Number(localStorage.getItem(LAST_CHANNEL)) || null; } catch { return null; }
+}
 const serverNow = () => Date.now() / 1000 + tv.skew;
 const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
@@ -844,6 +850,7 @@ async function tune(number) {
   if (tv.number !== null && tv.number !== d.channel.number) tv.last = tv.number;
   tv.number = d.channel.number;
   tv.data = d;
+  try { localStorage.setItem(LAST_CHANNEL, String(tv.number)); } catch {}
   if (location.hash !== '#/tv/' + tv.number) {
     history.replaceState(null, '', '#/tv/' + tv.number);
     state.lastHash = location.hash;
@@ -853,6 +860,7 @@ async function tune(number) {
   qs('[data-retro]', el).onclick = () => setRetro(!retro());
   qs('[data-retro]', el).classList.toggle('on', retro());
   qs('[data-open-guide]', el).onclick = () => openTvGuide().catch(failed);
+  if (tv.openGuide) { tv.openGuide = false; openTvGuide().catch(failed); }
   const glass = qs('[data-glass]', el);
   glass.onclick = () => { if (tvGuideOpen()) return closeTvGuide(); osdInfo(); wake(); };
   glass.ondblclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
@@ -2195,6 +2203,15 @@ document.addEventListener('mouseup', (e) => {
 });
 
 async function route() {
+  // In TV mode the guide is the cable box's: back on the channel (the last one watched) with the guide over the picture.
+  if ((location.hash === '#/tv' || location.hash === '#/tv/') && document.documentElement.classList.contains('tv-mode')) {
+    const n = lastChannel();
+    if (n) {
+      tv.openGuide = true;
+      history.replaceState(null, '', '#/tv/' + n);
+      if (state.lastHash === location.hash && tv.data) { tv.openGuide = false; return openTvGuide().catch(failed); }
+    }
+  }
   const hash = location.hash || '#/';
   if (hash === state.lastHash && state.view !== '') return;
   state.lastHash = hash;
@@ -2252,6 +2269,8 @@ document.addEventListener('keydown', (e) => {
   if (!typing && qs('[data-modal]').hidden && !(state.view === 'tv' && qs('[data-player]'))) {
     if (e.key === 'f' || e.key === 'F') { e.preventDefault(); tvMode(!document.documentElement.classList.contains('tv-mode')); }
     else if (e.key === 'Exit' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
+    // G / Guide: the guide (in TV mode over the last channel, see `route`).
+    else if (e.key === 'Guide' || ((e.key === 'g' || e.key === 'G') && document.documentElement.classList.contains('tv-mode'))) { e.preventDefault(); location.hash = '#/tv'; }
   }
 });
 qs('[data-top] [data-tvmode-top]').onclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
