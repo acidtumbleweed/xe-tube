@@ -58,6 +58,10 @@ final class Views
             'channel-form' => $this->Render('view/channel-form', $this->ChannelForm($arg === '' ? null : (int)$arg)),
             'sources' => $this->Render('view/sources', $this->SourcesPage()),
             'library' => $this->Render('view/library', $this->LibraryPage($arg === '' ? null : (int)$arg)),
+            'library-results' => $this->Render('view/library-results', $this->LibraryResults((string)($q['q'] ?? ''), max(1, (int)($q['page'] ?? 1)), (string)($q['sort'] ?? 'popular'))),
+            'library-watch' => $this->Render('view/library-watch', $this->LibraryWatch($arg)),
+            'library-related' => $this->Render('view/library-results', ['tiles' => array_map([$this, 'LibCard'], $this->sources->LibraryRelated($arg)),
+                'q' => '', 'next' => 0, 'count' => '', 'sorts' => [], 'first' => false, 'empty' => 'Nothing like it found.']),
             'youtube' => $this->Render('view/youtube', $this->YouTubePage(trim((string)($q['q'] ?? '')))),
             'source-row' => $this->Render('view/source-row', ['s' => $this->SourceRow($this->sources->Get((int)$arg) ?? throw new SourceError('There\'s no such source.'), $this->SourceCategories())]),
             'settings' => $this->Render('view/settings', $this->SettingsPage()),
@@ -325,7 +329,48 @@ final class Views
     {
         $items = $this->Cards(($this->catalog)()->Search($q));
         $shows = $q === '' ? [] : array_map([$this, 'ShowTile'], ($this->catalog)()->Shows($q, 24));
-        return ['q' => $q, 'items' => $items, 'shows' => $shows, 'count' => self::Plural(count($items), 'result', 'results')];
+        // The video library is searched too (adult on, a key kept): its part loads on its own (`library-results`).
+        return ['q' => $q, 'items' => $items, 'shows' => $shows, 'count' => self::Plural(count($items), 'result', 'results'),
+            'library' => $q !== '' && $this->sources->LibrarySearchable()];
+    }
+
+    /** A page of the whole library's matches for the search box (tiles, how many, the next page, the order). */
+    private function LibraryResults(string $q, int $page, string $sort): array
+    {
+        $sort = in_array($sort, Library::SORTS, true) ? $sort : 'popular';
+        $found = $this->sources->LibrarySearch($q, $page, $sort);
+        $per = 24;
+        $more = count($found['items']) >= $per && ($found['total'] === null || $page * $per < $found['total']);
+        $labels = ['newest' => 'Newest', 'popular' => 'Most watched', 'longest' => 'Longest', 'oldest' => 'Oldest', 'shortest' => 'Shortest'];
+        return [
+            'q' => $q,
+            'tiles' => array_map([$this, 'LibCard'], $found['items']),
+            'next' => $more ? $page + 1 : 0,
+            'first' => $page === 1,
+            'count' => $found['total'] !== null ? number_format($found['total']) . ' in the library' : '',
+            'sorts' => array_map(fn($v) => ['value' => $v, 'label' => $labels[$v], 'selected' => $v === $sort], Library::SORTS),
+            'empty' => 'Nothing in the library matches that.',
+        ];
+    }
+
+    /** A library video's tile (opens #/lv/<id>: played without being added anywhere). */
+    private function LibCard(array $it): array
+    {
+        return ['id' => $it['ext_id'], 'title' => $it['title'], 'thumb' => $it['thumb'], 'ph' => '▶', 'dur' => self::Clock($it['duration']),
+            'logo' => false, 'live' => false, 'state' => null, 'place' => null, 'pct' => 0, 'guide' => null,
+            'meta' => mb_strimwidth($it['tags'], 0, 70, '…')];
+    }
+
+    /** One library video, played from the search (no source: nothing is stored but the search's memory of it). */
+    private function LibraryWatch(string $id): array
+    {
+        $it = $this->sources->LibraryVideo($id) ?? throw new SourceError('The library doesn\'t have that video any more.');
+        return [
+            'it' => $this->LibCard($it) + ['description' => $it['description'], 'when' => $it['published'] ? $this->Ago($it['published']) : ''],
+            'player' => self::Json(['id' => 0, 'type' => 'video', 'title' => $it['title'], 'thumb' => $it['thumb'], 'play' => $it['play'], 'embed' => null,
+                'resume' => 0, 'external' => self::External($it['play'])]),
+            'tags' => $it['tags'],
+        ];
     }
 
     // endregion

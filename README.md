@@ -225,7 +225,11 @@ with a backup only inside the drive vault. A library source is made on the **bui
 categories (with their counts, a find box, up to 10), finders for tags, performers and studios that ask the library as
 you type, words, orientation, kind (studio scenes or amateur), shortest and longest length and order; **Show what it
 finds** previews the first matches, **Add it** reads it and gives it a TV channel. ✎ on its row in Sources opens it
-again to change. Tick **Play its videos in my web browser** for a player that won't play inside xe-tube: picking one
+again to change. You don't need a source to watch something: while adult content is on and a key is kept, the
+**search box** searches the whole library too. Its matches show under your own results (most watched first, or newest,
+longest…), a page at a time, and play at once without being added anywhere; **More like this** under a video asks for
+similar ones, and **Make it a source…** carries the words to the builder. Settings → Video library → **Play search
+results in my web browser** opens them there instead. Tick **Play its videos in my web browser** for a player that won't play inside xe-tube: picking one
 opens it in your browser, and on the TV its channel shows a **Watch in browser** card. Its player
 (another site's) starts with a click into it: its videos fill the whole window, with only a small Back / Open in
 browser corner, and on the TV a click on the picture reaches it. The window lets such players keep their own cookies

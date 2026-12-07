@@ -1,5 +1,6 @@
 <div class="page" data-search-q="{q}">
     <page-head><h1>“{q}”</h1><span class="muted">{count}</span></page-head>
     <if cond="{shows}"><h2 class="section-title">Shows</h2><div class="grid shows-found"><foreach collection="{shows}" as="sh"><show-tile sh="{sh}" /></foreach></div><h2 class="section-title">Videos</h2></if>
-    <if cond="{items}"><item-grid items="{items}" /><else /><empty-state>Nothing matches. Searches look at titles, tags and channel names.</empty-state></if>
+    <if cond="{items}"><item-grid items="{items}" /><else /><if cond="{library}"><else /><empty-state>Nothing matches. Searches look at titles, tags and channel names.</empty-state></if></if>
+    <if cond="{library}"><div class="lib-search" data-lib-search="{q}"><p class="small muted">Searching the video library…</p></div></if>
 </div>

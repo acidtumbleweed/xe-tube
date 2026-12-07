@@ -29,7 +29,12 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   `library_lists`, left out of backups; finders ask with words after a pause: every call counts on the person's plan);
   POST /api/library/list|preview|add|{id}. Config `outside` = its videos play in the web browser (`play.outside`, set
   on stored items at once by `UpdateLibrary`): the watch page opens them there, the TV shows a Watch in browser card
-  (never opens by itself). Secrets in a config never reach a page: `View` drops `key`, code that needs a config reads
+  (never opens by itself). **Library search** (no source): the search page's `data-lib-search` part (only while
+  `Sources::LibrarySearchable`: adult on + a key) loads view `library-results` (`Sources::LibrarySearch` →
+  `Library::Search`, pages of 24, sort), tiles `lib-card` → #/lv/<id> (view `library-watch`, tube.js `libraryWatchView`:
+  played by `play()` like any item, no marks/progress; More like this = view `library-related`, on asking). Videos
+  seen are remembered in setting `library_seen` (≤ `SEEN_KEEP`, not backed up) so opening one costs no call; nothing
+  becomes an item. Setting `library_outside` = they play in the web browser. Secrets in a config never reach a page: `View` drops `key`, code that needs a config reads
   `Sources::Config($id)`. **Click-in players**
   (`play.browser`: another site's player that starts with a click into its own frame): the watch page gives it the
   whole window (`html.frame-full`, only the `frame-bar` corner: Back, Open in browser; keys typed into its frame never

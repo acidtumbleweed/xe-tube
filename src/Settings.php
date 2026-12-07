@@ -65,6 +65,7 @@ final class Settings
             'tvmaze' => $this->TvMaze(),
             'iptv_org' => $this->IptvOrg(),
             'libraryKey' => self::Mask((string)$this->db->Setting('library_key', '')),
+            'libraryOutside' => (bool)$this->db->Setting('library_outside', false),
         ];
     }
 
@@ -125,6 +126,8 @@ final class Settings
                 \XeTube\Fetch\Library::Try($key);
             $this->db->SetSetting('library_key', $key);
         }
+        if (array_key_exists('library_outside', $f))
+            $this->db->SetSetting('library_outside', (bool)$f['library_outside']);
         if (array_key_exists('onboarded', $f))
             $this->db->SetSetting('onboarded', (bool)$f['onboarded']);
         return $this->All();

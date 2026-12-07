@@ -158,16 +158,51 @@ final class Library
         return $out;
     }
 
-    /** What a builder search finds now (a few, for the preview): {items, total|null}. */
-    public static function Preview(array $o, string $key, int $n = 12): array
+    /**
+     * A search of the whole library (the app's search box, no source needed): {items, total|null}, a page at a time.
+     * $sort in `SORTS`.
+     */
+    public static function Search(string $key, string $q, int $page = 1, string $sort = 'popular', int $per = 24): array
     {
-        $data = self::Call(['key' => self::Key($key)] + self::Config($o), 'search', ['per_page' => max(1, min(24, $n))]);
+        $c = ['key' => self::Key($key), 'sort' => in_array($sort, self::SORTS, true) ? $sort : 'popular'];
+        if (($q = mb_substr(trim($q), 0, 100)) !== '')
+            $c['query'] = $q;
+        return self::Found(self::Call($c, 'search', ['page' => max(1, $page), 'per_page' => max(1, min(50, $per))]));
+    }
+
+    /** One video by its id (`/videos/{id}`), or null when the library doesn't know it. */
+    public static function Video(string $key, string $id): ?array
+    {
+        if (!preg_match('~^[\w\-]{1,40}$~', $id))
+            return null;
+        $data = self::Call(['key' => self::Key($key)], 'videos/' . rawurlencode($id), [], false);
+        $v = isset($data['id']) ? $data : ($data['result'] ?? $data['video'] ?? $data['data'] ?? null);
+        return is_array($v) ? self::Item($v) : null;
+    }
+
+    /** Videos like one (`/videos/{id}/related`). */
+    public static function Related(string $key, string $id, int $n = 12): array
+    {
+        if (!preg_match('~^[\w\-]{1,40}$~', $id))
+            return [];
+        return self::Found(self::Call(['key' => self::Key($key)], 'videos/' . rawurlencode($id) . '/related', ['limit' => max(1, min(24, $n))], false))['items'];
+    }
+
+    /** A search's answer as items + how many there are (when it says). */
+    private static function Found(array $data): array
+    {
         $items = [];
-        foreach ((array)($data['results'] ?? $data['videos'] ?? $data['data'] ?? []) as $v)
+        foreach ((array)($data['results'] ?? $data['videos'] ?? $data['data'] ?? (array_is_list($data) ? $data : [])) as $v)
             if (is_array($v) && ($it = self::Item($v)) !== null)
                 $items[] = $it;
         $total = $data['total'] ?? $data['total_results'] ?? $data['count'] ?? $data['meta']['total'] ?? null;
         return ['items' => $items, 'total' => is_numeric($total) ? (int)$total : null];
+    }
+
+    /** What a builder search finds now (a few, for the preview): {items, total|null}. */
+    public static function Preview(array $o, string $key, int $n = 12): array
+    {
+        return self::Found(self::Call(['key' => self::Key($key)] + self::Config($o), 'search', ['per_page' => max(1, min(24, $n))]));
     }
 
     /** @return array{items: list<array>, name: ?string} */

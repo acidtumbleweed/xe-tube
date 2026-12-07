@@ -456,6 +456,50 @@ test('library builder: one key in Settings, lists, structured search, preview, p
     }
 });
 
+test('library search: the search box searches the whole library, a video plays without a source', function () use (&$web, $tmp) {
+    $db = fresh();
+    $s = new Sources($db);
+    same(false, $s->LibrarySearchable(), 'not while adult is off and no key');
+    $db->SetSetting('adult', true);
+    $db->SetSetting('library_key', str_repeat('k', 30));
+    same(true, $s->LibrarySearchable(), 'adult on and a key kept');
+    $base = 'https://' . Library::HOST . '/';
+    $v = fn($id, $t) => ['id' => $id, 'title' => $t, 'duration' => 300, 'embed' => ['url' => "https://player.example/e/$id"], 'tags' => ['beach']];
+    $web = [
+        $base . 'search?' => json_encode(['results' => [$v(11, 'Waves'), $v(12, 'Sand')], 'total' => 2]),
+        $base . 'videos/99?' => json_encode($v(99, 'Asked for')),
+        $base . 'videos/11/related?' => json_encode(['results' => [$v(13, 'Shells')]]),
+    ];
+    $seen = [];
+    $real = Http::$transport;
+    Http::$transport = function (string $url, array $headers) use ($real, &$seen) { $seen[] = $url; return $real($url, $headers); };
+    try
+    {
+        $found = $s->LibrarySearch('beach waves', 1, 'longest');
+        same([['Waves', 'Sand'], 2], [array_column($found['items'], 'title'), $found['total']], 'its matches and how many');
+        ok(str_contains($seen[0], 'query=beach+waves') && str_contains($seen[0], 'sort=longest'), 'the words and order sent: ' . $seen[0]);
+        $calls = count($seen);
+        same('Waves', $s->LibraryVideo('11')['title'], 'a video found by a search');
+        same($calls, count($seen), 'opened from what the search remembered, no call');
+        same('Asked for', $s->LibraryVideo('99')['title'], 'one it never saw is asked for');
+        same(['Shells'], array_column($s->LibraryRelated('11'), 'title'), 'more like it');
+        same(0, (int)$db->Value('SELECT COUNT(*) FROM items'), 'nothing stored as items, no source made');
+        same(null, $s->LibraryVideo('11')['play']['outside'] ?? null, 'plays here by default');
+        $db->SetSetting('library_outside', true);
+        same(true, $s->LibraryVideo('11')['play']['outside'] ?? null, 'or in the web browser when Settings says so');
+        $v = views($db, true);
+        $html = $v->Draw('library-results', ['q' => 'beach', 'page' => 1]);
+        ok(str_contains($html, '#/lv/11') && str_contains($html, 'Waves') && str_contains($html, 'Make it a source'), 'results page: tiles that play, make it a source');
+        $html = $v->Draw('library-watch/11', []);
+        ok(str_contains($html, 'data-player-item') && str_contains($html, 'More like this'), 'a video page with its player');
+        ok(str_contains($v->Draw('search', ['q' => 'beach']), 'data-lib-search'), 'the search page searches the library too');
+    }
+    finally
+    {
+        Http::$transport = $real;
+    }
+});
+
 test('folder: video files, titles cleaned, folder names sort them', function () use ($tmp) {
     $dir = "$tmp/videos";
     @mkdir("$dir/Cooking", 0700, true);

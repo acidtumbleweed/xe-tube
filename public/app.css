@@ -1064,3 +1064,8 @@ a.ep:focus-visible { outline: none; background: var(--panel-2); box-shadow: 0 0 
 @media (max-width: 860px) { .lib-finders { grid-template-columns: 1fr; } }
 .chip.on .muted { color: inherit; opacity: .8; }
 .lib-form-check { display: flex; gap: 10px; align-items: flex-start; }
+.lib-search { margin-top: 28px; }
+.lib-results-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.lib-results-head .section-title { margin: 0; }
+.lib-more { display: block; margin: 18px auto 0; }
+.lib-tags { margin-top: 8px; }

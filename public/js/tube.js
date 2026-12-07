@@ -276,8 +276,68 @@ async function homeView() {
 }
 
 async function searchView(q) {
-  await draw('/view/search?q=' + encodeURIComponent(q));
+  const el = await draw('/view/search?q=' + encodeURIComponent(q));
   qs('[data-search] input').value = q;
+  const lib = el && qs('[data-lib-search]', el);
+  if (lib) librarySearch(lib, q);
+}
+
+/**
+ * The search page's video library part (adult on, a key kept): the library's own matches, a page at a time, in the
+ * order picked; a tile plays at #/lv/<id> without adding anything. Handlers live on its own elements (kept pages).
+ */
+function librarySearch(box, q) {
+  let sort = 'popular';
+  const load = async (page) => {
+    const seq = state.seq;
+    const html = await view(`/view/library-results?q=${encodeURIComponent(q)}&page=${page}&sort=${sort}`);
+    if (seq !== state.seq) return;
+    const got = frag(html).firstElementChild;
+    if (page === 1) { box.replaceChildren(got); return; }
+    const grid = qs('[data-lib-grid]', box);
+    const more = qs('[data-lib-grid]', got);
+    if (grid && more) grid.append(...more.children);
+    qs('[data-lib-next]', box)?.remove();
+    const next = qs('[data-lib-next]', got);
+    if (next) box.firstElementChild.append(next);
+  };
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-lib-next]');
+    if (b) {
+      b.disabled = true;
+      try { await load(Number(b.dataset.libNext)); } catch (err) { b.disabled = false; toast(err.message, true); }
+      return;
+    }
+    const src = e.target.closest('[data-lib-query]');
+    if (src) state.libQuery = src.dataset.libQuery;
+  };
+  box.onchange = (e) => {
+    if (!e.target.matches('[data-lib-sort]')) return;
+    sort = e.target.value;
+    load(1).catch((err) => toast(err.message, true));
+  };
+  load(1).catch((err) => {
+    const p = document.createElement('p');
+    p.className = 'small bad-text';
+    p.textContent = 'The video library: ' + err.message;
+    box.replaceChildren(p);
+  });
+}
+
+/** One library video from the search (#/lv/<id>): played like any, More like this on asking (each ask counts on the plan). */
+async function libraryWatchView(id) {
+  const el = await draw('/view/library-watch/' + encodeURIComponent(id));
+  if (!el) return;
+  const it = JSON.parse(el.dataset.playerItem);
+  const b = qs('[data-lib-related]', el);
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      qs('[data-lib-related-box]', el).replaceChildren(frag(await view('/view/library-related/' + encodeURIComponent(id))));
+      b.remove();
+    } catch (err) { b.disabled = false; toast(err.message, true); }
+  };
+  play(it, 0);
 }
 
 qs('[data-search]').addEventListener('submit', (e) => {
@@ -1880,7 +1940,13 @@ async function settingsView() {
   };
   moveBox(el);
   const lib = qs('[data-lib-settings]', el);
-  if (lib) libraryKeyForm(lib, () => settingsView());
+  if (lib) {
+    libraryKeyForm(lib, () => settingsView());
+    qs('[data-lib-outside]', lib).onclick = async (e) => {
+      const on = !e.currentTarget.classList.contains('on');
+      if (await save({ library_outside: on }, on ? 'Library search results open in your browser.' : 'Library search results play here.')) settingsView();
+    };
+  }
   qs('[data-forget]', el).onclick = async () => {
     if (!await confirmBox('Forget your history?', 'Continue watching, likes, dislikes and hidden videos are cleared. This can\'t be undone.', 'Forget')) return;
     try { await post('/api/forget'); toast('Forgotten.'); } catch (err) { toast(err.message, true); }
@@ -1923,6 +1989,8 @@ async function libraryView(id) {
   if (!el) return;
   if (!qs('[data-lib-form]', el)) { libraryKeyForm(el, () => libraryView(id)); return; }
   const form = qs('[data-lib-form]', el);
+  if (state.libQuery && !id && !form.query.value) form.query.value = state.libQuery;
+  state.libQuery = '';
   const f0 = JSON.parse(el.dataset.fields || '{}');
   const picks = { tags: new Set(f0.tags || []), performers: new Set(f0.performers || []), studios: new Set(f0.studios || []) };
   const cats = qs('[data-cats]', el);
@@ -2432,6 +2500,7 @@ async function route() {
     else if (page === 'sources') await sourcesView();
     else if (page === 'youtube') await youtubeView(decodeURIComponent(arg));
     else if (page === 'library') await libraryView(Number(arg) || 0);
+    else if (page === 'lv') await libraryWatchView(decodeURIComponent(arg));
     else if (page === 'settings') await settingsView();
     else main.replaceChildren(tpl('no-page'));
   } catch (err) {

@@ -44,6 +44,8 @@
         <h2>Video library</h2>
         <div class="switch-row"><div class="grow">RapidAPI key<div class="small muted">One key for every library source (Sources → Add a source → Video library). It's tried before it's kept, and stays on this computer.<if cond="{s[libraryKey]}"> Kept: {s[libraryKey]}.</if></div></div></div>
         <form class="input-row" data-lib-key><input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="RapidAPI key" aria-label="RapidAPI key"><button type="submit" class="btn">Save</button><if cond="{s[libraryKey]}"><button type="button" class="btn danger" data-lib-key-forget>Forget it</button></if><span class="small" data-lib-key-msg></span></form>
+        <div class="switch-row"><div class="grow">Play search results in my web browser<div class="small muted">The search box also searches the library while adult content is on. On: picking one of its videos opens it in your browser instead of a frame here (for a player that won't play inside xe-tube). Library sources have their own switch.</div></div>
+            <if cond="{s[libraryOutside]}"><button type="button" class="btn on" data-lib-outside>On</button><else /><button type="button" class="btn" data-lib-outside>Off</button></if></div>
     </section>
     </if>
     <section class="panel" data-move>

@@ -369,6 +369,78 @@ final class Sources
         return $items;
     }
 
+    /** Library videos remembered from searches (so opening one needs no call), newest last. */
+    public const SEEN_KEEP = 300;
+
+    /**
+     * The whole library searched from the app's search box (adult on, a key kept): {items, total}. Every video found is
+     * remembered in setting `library_seen` for `LibraryVideo`. Played in the web browser while setting `library_outside`.
+     */
+    public function LibrarySearch(string $q, int $page = 1, string $sort = 'popular'): array
+    {
+        $this->LibraryOpen();
+        $found = Library::Search($this->LibraryKey(), $q, $page, $sort);
+        $this->Remember($found['items']);
+        $found['items'] = array_map([$this, 'LibraryPlay'], $found['items']);
+        return $found;
+    }
+
+    /** One library video (remembered from a search, else asked for), or null. */
+    public function LibraryVideo(string $id): ?array
+    {
+        $this->LibraryOpen();
+        $it = ((array)$this->db->Setting('library_seen', []))[$id] ?? null;
+        if (!is_array($it))
+        {
+            $it = Library::Video($this->LibraryKey(), $id);
+            if ($it !== null)
+                $this->Remember([$it]);
+        }
+        return $it === null ? null : $this->LibraryPlay($it);
+    }
+
+    public function LibraryRelated(string $id): array
+    {
+        $this->LibraryOpen();
+        $items = Library::Related($this->LibraryKey(), $id);
+        $this->Remember($items);
+        return array_map([$this, 'LibraryPlay'], $items);
+    }
+
+    /** Whether the app's search also searches the library: adult content on and a key kept. */
+    public function LibrarySearchable(): bool
+    {
+        return (bool)$this->db->Setting('adult', false) && $this->LibraryKey() !== '';
+    }
+
+    private function LibraryOpen(): void
+    {
+        if (!(bool)$this->db->Setting('adult', false))
+            throw new SourceError('The library is adult only: turn adult content on first.');
+        if ($this->LibraryKey() === '')
+            throw new SourceError('Give your RapidAPI key in Settings → Video library first.');
+    }
+
+    private function LibraryPlay(array $it): array
+    {
+        if ((bool)$this->db->Setting('library_outside', false))
+            $it['play']['outside'] = true;
+        return $it;
+    }
+
+    private function Remember(array $items): void
+    {
+        if ($items === [])
+            return;
+        $seen = (array)$this->db->Setting('library_seen', []);
+        foreach ($items as $it)
+        {
+            unset($seen[$it['ext_id']]);
+            $seen[$it['ext_id']] = $it;
+        }
+        $this->db->SetSetting('library_seen', array_slice($seen, -self::SEEN_KEEP, null, true));
+    }
+
     /** The key a request brings, else the one kept. */
     private function KeyFrom(array $o): string
     {

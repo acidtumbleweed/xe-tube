@@ -1,0 +1,10 @@
+<div class="lib-results" data-lib-results-page>
+    <if cond="{first}">
+    <div class="lib-results-head"><h2 class="section-title">Video library</h2><span class="muted small">{count}</span><span class="grow"></span>
+        <if cond="{sorts}"><select data-lib-sort aria-label="Order"><foreach collection="{sorts}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></if>
+        <if cond="{q}"><a class="btn small" href="#/library" data-lib-query="{q}">Make it a source…</a></if></div>
+    </if>
+    <if cond="{tiles}"><div class="grid" data-lib-grid><foreach collection="{tiles}" as="t"><lib-card it="{t}" /></foreach></div>
+    <else /><if cond="{first}"><empty-state>{empty}</empty-state></if></if>
+    <if cond="{next}"><button type="button" class="btn lib-more" data-lib-next="{next}">More from the library</button></if>
+</div>
