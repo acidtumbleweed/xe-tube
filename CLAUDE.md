@@ -24,7 +24,8 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   reach a page: `View` drops `key`, code that needs it reads `Sources::Config($id)`. **Click-in players**
   (`play.browser`: another site's player that starts with a click into its own frame): the watch page gives it the
   whole window (`html.frame-full`, only the `frame-bar` corner: Back, Open in browser; keys typed into its frame never
-  reach the page); the TV's one exception to its glass is `.tv-screen.touch` for them (clicks go into the player). Keep the wording generic (no
+  reach the page); the TV's one exception to its glass is `.tv-screen.touch` for them (clicks go into the player); the manifest's `window.thirdPartyCookies` (phpxe-desktop ≥ 0.5.4) lets their frames keep
+  cookies (WebKitGTK refuses them otherwise: a network error once the video starts). Keep the wording generic (no
   explicit words in labels, messages or docs).
 - **Store rules**: `ord` = the source's own order; items a read didn't list are found with `UNSEEN` (not the clock):
   live ones and m3u/folder entries go, other videos move behind (ord + 1000) and only `KEEP` stay, marked ones always.

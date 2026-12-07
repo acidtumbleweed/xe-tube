@@ -222,7 +222,9 @@ The **video library** kind is an adult catalogue reached through RapidAPI: sign 
 (a free one exists) and paste your RapidAPI key when you add it (later library sources reuse it). The key is sent only
 as a header to that API, never shown on a page, and travels with a backup only inside the drive vault. Its player
 (another site's) starts with a click into it: its videos fill the whole window, with only a small Back / Open in
-browser corner, and on the TV a click on the picture reaches it. Its ad windows open in your web browser; if a video
+browser corner, and on the TV a click on the picture reaches it. The window lets such players keep their own cookies
+(`window.thirdPartyCookies` in phpxe-desktop.json, phpxe-desktop 0.5.4 or later): without them it stops with a network
+error once it starts. Its ad windows open in your web browser; if a video
 still won't start here, **Open in browser** plays it there.
 
 ## How it learns
