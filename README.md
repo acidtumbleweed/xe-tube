@@ -215,7 +215,8 @@ title and tags.
 
 **Adult content** is off. A source marked 18+, and anything a playlist or site marks as adult, stays hidden everywhere
 (rows, categories, search, its own page) and there's no Adult category, until you turn it on in Settings and confirm
-you're 18 or older. xe-tube's own lineup has none.
+you're 18 or older. xe-tube's own lineup has none. After that first time, the **18+** button in the top bar shows and
+hides it in one click (a red ring = shown), without asking again.
 
 The **video library** kind is an adult catalogue reached through RapidAPI: sign up there, subscribe to the library's plan
 (a free one exists) and paste your RapidAPI key when you add it (later library sources reuse it). The key is sent only

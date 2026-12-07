@@ -1806,7 +1806,8 @@ async function settingsView() {
   if (!el) return;
   const save = async (f, note) => {
     try {
-      await post('/api/settings', f);
+      const r = await post('/api/settings', f);
+      if (r.settings) drawAdult(r.settings);
       if (note) toast(note);
       return true;
     } catch (err) { toast(err.message, true); return false; }
@@ -2274,6 +2275,37 @@ document.addEventListener('keydown', (e) => {
   }
 });
 qs('[data-top] [data-tvmode-top]').onclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
+
+/**
+ * The top bar's 18+ button: shows or hides adult content in one click. It appears only once the person has confirmed
+ * their age in Settings (turning adult content on there); until then there's nothing to switch.
+ */
+const adultBtn = qs('[data-top] [data-adult-top]');
+function drawAdult(s) {
+  adultBtn.hidden = !s.ageConfirmed;
+  adultBtn.classList.toggle('on', !!s.adult);
+  adultBtn.setAttribute('aria-pressed', String(!!s.adult));
+  adultBtn.title = s.adult ? '18+ content is shown: click to hide it' : '18+ content is hidden: click to show it';
+  adultBtn.setAttribute('aria-label', '18+ content ' + (s.adult ? 'shown' : 'hidden'));
+}
+adultBtn.onclick = async () => {
+  if (adultBtn.disabled) return;
+  const on = !adultBtn.classList.contains('on');
+  drawAdult({ ageConfirmed: true, adult: on });
+  adultBtn.disabled = true;
+  try {
+    drawAdult((await post('/api/settings', { adult: on })).settings);
+    toast(on ? '18+ content is shown.' : '18+ content is hidden.');
+    // Every page drawn so far was drawn with the other setting.
+    kept.clear();
+    state.lastHash = '';
+    route();
+  } catch (err) {
+    drawAdult({ ageConfirmed: true, adult: !on });
+    toast(err.message, true);
+  } finally { adultBtn.disabled = false; }
+};
+get('/api/settings').then((r) => drawAdult(r.settings)).catch(() => {});
 window.addEventListener('pagehide', () => stopPlayer());
 
 route();

@@ -20,6 +20,15 @@ final class Settings
         return (bool)$this->db->Setting('adult', false);
     }
 
+    /**
+     * Whether they've confirmed they're 18 or older once (turning adult content on in Settings). From then on the top
+     * bar's 18+ button shows and hides it in one click, without asking again.
+     */
+    public function AgeConfirmed(): bool
+    {
+        return (bool)$this->db->Setting('age_confirmed', false) || $this->Adult();
+    }
+
     /** Whether show pages ask TVmaze for seasons and episodes (only a show's name is sent). On unless turned off. */
     /** Whether Sources offers iptv-org's community playlists (`Lineup::IPTV_ORG`); off until the person turns it on. */
     public function IptvOrg(): bool
@@ -42,6 +51,7 @@ final class Settings
     {
         return [
             'adult' => $this->Adult(),
+            'ageConfirmed' => $this->AgeConfirmed(),
             'hiddenCategories' => $this->HiddenCategories(),
             'refreshHours' => (int)$this->db->Setting('refresh_hours', Sources::REFRESH_HOURS),
             'refreshChoices' => self::REFRESH_CHOICES,
@@ -58,7 +68,7 @@ final class Settings
     }
 
     /**
-     * $f: adult (+ confirm_age = true to turn it on), hidden_categories, refresh_hours, favorites, onboarded, tv_hours,
+     * $f: adult (+ confirm_age = true to turn it on the first time; remembered as `age_confirmed`), hidden_categories, refresh_hours, favorites, onboarded, tv_hours,
      * tv_ads, tv_mode, tvmaze. Only the keys given change.
      */
     public function Save(array $f): array
@@ -66,8 +76,10 @@ final class Settings
         if (array_key_exists('adult', $f))
         {
             $on = (bool)$f['adult'];
-            if ($on && !$this->Adult() && empty($f['confirm_age']))
+            if ($on && !$this->AgeConfirmed() && empty($f['confirm_age']))
                 throw new SourceError('Confirm that you are 18 or older to turn adult content on.');
+            if ($on)
+                $this->db->SetSetting('age_confirmed', true);
             $this->db->SetSetting('adult', $on);
         }
         if (array_key_exists('hidden_categories', $f))

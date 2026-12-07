@@ -11,7 +11,8 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   channel before adding it. `Sources::InstallLineup` adds new keys and retires dropped ones on every start
   (setting `lineup_offered`); a key the person removed never comes back unless they restore the lineup.
 - **Adult content is hidden unless setting `adult` is on** (`Settings::Save` refuses to turn it on without
-  `confirm_age`). Every `Catalog` query goes through `Where()`; a new query must too. An item is adult when its source
+  `confirm_age` the first time; then `age_confirmed` is kept and the top bar's 18+ button (`data-adult-top`, tube.js
+  `drawAdult`, only shown once confirmed) flips it in one click, redrawing the page and dropping kept pages). Every `Catalog` query goes through `Where()`; a new query must too. An item is adult when its source
   is or the source says so (`LooksAdult`, PeerTube nsfw, every `library` video); `Recategorize` never clears an item's
   own adult flag (the next read does). Categories never guess Adult from words (`Classify` skips it).
 - **A new kind of source** = a class in src/Fetch with `Resolve(input): {config, name}` and `Fetch(config): {items,
