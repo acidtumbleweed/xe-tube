@@ -424,9 +424,12 @@ function play(it, resume, tvLook = false) {
     box.replaceChildren(v);
     const src = p.kind === 'local' ? '/media/' + it.id : p.url;
     const live = it.type === 'live' || p.kind === 'hls';
-    stopPlayer = attachStream(v, src, p.kind, () => playerMessage(box, live
-      ? 'This stream isn\'t playing. It may be off the air, or only work in its own region.'
-      : 'This video can\'t be played here.', it), live ? STREAM_WAIT : 0, tvLook ? qualityChoice : null);
+    stopPlayer = attachStream(v, src, p.kind, (why) => {
+      const say = (w) => playerMessage(box, (live ? 'This stream isn\'t playing. ' + (w || 'It may be off the air, or only work in its own region.')
+        : 'This video can\'t be played here. ' + w).trim(), it);
+      say(why === NO_ANSWER && live ? 'Finding out why…' : why);
+      if (why === NO_ANSWER && live) askWhy(it.id).then((w) => { if (box.isConnected && box.contains(qs('.ph-msg', box))) say(w); });
+    }, live ? STREAM_WAIT : 0, tvLook ? qualityChoice : null);
     if (resume) v.addEventListener('loadedmetadata', () => { v.currentTime = resume; }, { once: true });
     if (it.type !== 'live') {
       let last = 0;
@@ -461,6 +464,30 @@ function playerMessage(box, text, it = null) {
  * which also cuts the connection.
  */
 const STREAM_WAIT = 25000;
+const NO_ANSWER = 'Its server didn\'t answer, or doesn\'t let other apps play it.';
+/**
+ * The page can't see why a stream failed when its server sends no cross-origin headers (a refusal looks like silence),
+ * so xe-tube's server asks too (`Tv::CheckStreams`, which sees real answers) and says what it found.
+ */
+async function askWhy(itemId) {
+  try {
+    const st = (await post('/api/tv/live/check', { items: [itemId] })).status?.[itemId];
+    return {
+      online: 'Its server answers this computer, but only lets its own website or app play it (no cross-origin access).',
+      blocked: 'Its server refused it here: it may only play in its own country, or for its own app.',
+      offline: 'It\'s off the air, or its address no longer works.',
+    }[st] || NO_ANSWER;
+  } catch { return NO_ANSWER; }
+}
+/** Why hls.js gave up, in words (fail() gets it): refused (often a region lock), gone, or no answer / no cross-origin access. */
+function streamWhy(x) {
+  const code = x?.response?.code ?? x?.networkDetails?.status;
+  if ([401, 403, 451].includes(code)) return `Its server refused it here (${code}): many streams only play in their own country.`;
+  if ([404, 410].includes(code)) return `Its server says it isn't there any more (${code}).`;
+  if (code === 0 || code === undefined && /LoadError|LoadTimeOut/.test(x?.details || '')) return NO_ANSWER;
+  if (code >= 500) return `Its server had a problem (${code}).`;
+  return /media|buffer|codec/i.test(x?.details || '') ? 'Its picture couldn\'t be played here.' : '';
+}
 function attachStream(v, src, kind, fail, wait = 0, onHls = null) {
   let hls = null;
   let over = false;
@@ -473,9 +500,9 @@ function attachStream(v, src, kind, fail, wait = 0, onHls = null) {
     v.removeAttribute('src');
     try { v.load(); } catch {}
   };
-  const giveUp = () => { if (over) return; stop(); fail(); };
+  const giveUp = (why = '') => { if (over) return; stop(); fail(typeof why === 'string' ? why : ''); };
   if (wait) {
-    timer = setTimeout(giveUp, wait);
+    timer = setTimeout(() => giveUp(`No picture came within ${wait / 1000} seconds.`), wait);
     v.addEventListener('loadeddata', () => clearTimeout(timer), { once: true });
   }
   const native = () => {
@@ -488,7 +515,7 @@ function attachStream(v, src, kind, fail, wait = 0, onHls = null) {
     if (over) return;
     if (!Hls.isSupported()) return v.canPlayType('application/vnd.apple.mpegurl') ? native() : giveUp();
     hls = new Hls({ maxBufferLength: 30, manifestLoadingTimeOut: 15000, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 2 });
-    hls.on(Hls.Events.ERROR, (_, x) => { if (x.fatal) giveUp(); });
+    hls.on(Hls.Events.ERROR, (_, x) => { if (x.fatal) giveUp(streamWhy(x)); });
     onHls?.(hls, Hls);
     hls.loadSource(src);
     hls.attachMedia(v);
