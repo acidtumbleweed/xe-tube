@@ -16,12 +16,15 @@ final class Http
     /** @var (callable(string, array): array{status: int, body: string})|null */
     public static $transport = null;
 
-    /** The body of a 2xx answer; anything else throws SourceError with a message for the person. */
-    public static function Get(string $url, bool $browser = false, int $timeout = 20): string
+    /**
+     * The body of a 2xx answer; anything else throws SourceError with a message for the person. $extra = more headers
+     * (an API key): a request carrying them never follows a redirect, so they only go to the host named.
+     */
+    public static function Get(string $url, bool $browser = false, int $timeout = 20, array $extra = []): string
     {
         if (!preg_match('~^https?://[^/\s]+~i', $url))
             throw new SourceError('Only http:// and https:// addresses can be read.');
-        $r = self::Answer($url, $browser, $timeout);
+        $r = self::Answer($url, $browser, $timeout, $extra);
         if ($r['status'] === 404)
             throw new SourceError('Not found (404): ' . self::Short($url));
         if ($r['status'] < 200 || $r['status'] >= 300)
@@ -30,14 +33,16 @@ final class Http
     }
 
     /** A GET's status and body, whatever the status (0 = no answer). */
-    public static function Answer(string $url, bool $browser = false, int $timeout = 20): array
+    public static function Answer(string $url, bool $browser = false, int $timeout = 20, array $extra = []): array
     {
         if (!preg_match('~^https?://[^/\s]+~i', $url))
             throw new SourceError('Only http:// and https:// addresses can be read.');
         $headers = ['User-Agent: ' . ($browser ? self::BROWSER : self::AGENT), 'Accept-Language: en'];
         if ($browser)
             $headers[] = 'Cookie: CONSENT=YES+1';
-        return self::$transport !== null ? (self::$transport)($url, $headers) : self::Fetch($url, $headers, $timeout);
+        foreach ($extra as $line)
+            $headers[] = str_replace(["\r", "\n"], '', (string)$line);
+        return self::$transport !== null ? (self::$transport)($url, $headers) : self::Fetch($url, $headers, $timeout, $extra === []);
     }
 
     /**
@@ -123,18 +128,18 @@ final class Http
     }
 
     /** JSON from a GET, as an array. */
-    public static function Json(string $url): array
+    public static function Json(string $url, array $extra = []): array
     {
-        $data = json_decode(self::Get($url), true);
+        $data = json_decode(self::Get($url, false, 20, $extra), true);
         if (!is_array($data))
             throw new SourceError('That didn\'t answer with JSON: ' . self::Short($url));
         return $data;
     }
 
-    private static function Fetch(string $url, array $headers, int $timeout): array
+    private static function Fetch(string $url, array $headers, int $timeout, bool $follow = true): array
     {
         $http = ['method' => 'GET', 'header' => implode("\r\n", $headers), 'timeout' => $timeout, 'ignore_errors' => true,
-            'follow_location' => 1, 'max_redirects' => 5, 'protocol_version' => 1.1];
+            'follow_location' => $follow ? 1 : 0, 'max_redirects' => 5, 'protocol_version' => 1.1];
         if (($proxy = self::Proxy($url)) !== null)
             $http += ['proxy' => $proxy, 'request_fulluri' => str_starts_with(strtolower($url), 'http:')];
         $ssl = ['verify_peer' => true, 'verify_peer_name' => true];

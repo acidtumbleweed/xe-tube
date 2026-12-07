@@ -358,7 +358,7 @@ h2.row-title { font-size: 19px; margin: 0; font-weight: 700; }
 .field { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: 13px; }
 .field.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
 .field .help { font-weight: 400; color: var(--muted); font-size: 12.5px; }
-input[type=text], input[type=search], input:not([type]), select, textarea {
+input[type=text], input[type=search], input[type=password], input:not([type]), select, textarea {
     background: var(--bg-2);
     border: 1px solid var(--line);
     border-radius: 8px;

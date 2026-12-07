@@ -571,7 +571,7 @@ final class Views
     {
         return match ($p['kind'] ?? '') {
             'youtube' => 'https://www.youtube.com/watch?v=' . ($p['id'] ?? ''),
-            'iframe' => str_replace(['/videos/embed/', '/embed/'], ['/w/', '/details/'], (string)($p['url'] ?? '')),
+            'iframe' => isset($p['page']) ? (string)$p['page'] : str_replace(['/videos/embed/', '/embed/'], ['/w/', '/details/'], (string)($p['url'] ?? '')),
             'hls', 'file' => (string)($p['url'] ?? ''),
             default => '',
         };
@@ -863,7 +863,7 @@ final class Views
         return [
             'rows' => array_map(fn($s) => $this->SourceRow($s, $cats), $shown),
             'count' => self::Plural(count($shown), 'source', 'sources') . ($hidden ? " · $hidden adult hidden" : ''),
-            'kinds' => array_map(fn($k, $v) => ['kind' => $k, 'label' => $v[0], 'input' => $v[1], 'about' => $v[2]], array_keys(Sources::KINDS), Sources::KINDS),
+            'kinds' => Sources::Kinds($adult),
             'catOptions' => $this->CategoryOptions($cats, ''),
             'canPick' => $this->desktop,
             'adult' => $adult,

@@ -9,6 +9,7 @@ use XeTube\Categories;
 use XeTube\Db;
 use XeTube\Epg;
 use XeTube\Fetch\Folder;
+use XeTube\Fetch\Library;
 use XeTube\Fetch\M3u;
 use XeTube\Fetch\Rss;
 use XeTube\Http;
@@ -328,6 +329,62 @@ test('peertube: an instance, nsfw marked adult', function () use (&$web) {
     same(['science', 0], [$rows['uuid-0001']['category'], $rows['uuid-0001']['adult']], 'its category label');
     same(1, $rows['uuid-0002']['adult'], 'nsfw = adult');
     same('https://tube.example/videos/embed/uuid-0001', json_decode($rows['uuid-0001']['play'], true)['url'] ?? null, 'embedded player');
+});
+
+test('library (18+): adult only, key sent only as a header and never shown, videos adult with their own player', function () use (&$web) {
+    $db = fresh();
+    $s = new Sources($db);
+    same(false, in_array('library', array_column(Sources::Kinds(false), 'kind'), true), 'not offered while adult is off');
+    same(true, in_array('library', array_column(Sources::Kinds(true), 'kind'), true), 'offered while adult is on');
+    $refused = '';
+    try { $s->Add('library', 'beach', ['key' => str_repeat('k', 30)]); } catch (SourceError $e) { $refused = $e->getMessage(); }
+    ok(str_contains($refused, 'adult only'), 'refused while adult is off');
+    $db->SetSetting('adult', true);
+    $host = 'https://' . Library::HOST . '/search?';
+    $web = [$host => [403, json_encode(['message' => 'You are not subscribed to this API.'])]];
+    $refused = '';
+    try { $s->Add('library', 'beach', ['key' => str_repeat('k', 30)]); } catch (SourceError $e) { $refused = $e->getMessage(); }
+    ok(str_contains($refused, 'subscribe'), 'says to subscribe: ' . $refused);
+    $answer = json_encode(['results' => [
+        ['id' => 7153684, 'title' => 'Sunset walk', 'duration' => '12:34', 'thumbnail' => 'https://img.example/1.jpg', 'tags' => [['name' => 'Outdoor', 'slug' => 'outdoor']],
+            'performers' => ['Alex'], 'embed' => ['url' => 'https://player.example/e/7153684', 'iframe' => '<iframe></iframe>'], 'published_at' => '2026-11-30'],
+        ['id' => 2, 'title' => 'No https player', 'embed' => ['url' => 'http://player.example/e/2']],
+        ['id' => 3, 'title' => 'Seconds', 'duration' => 600, 'embed' => ['url' => 'https://player.example/e/3'], 'url' => 'https://site.example/v/3'],
+    ]]);
+    $web = [$host => $answer];
+    $seen = [];
+    $real = Http::$transport;
+    Http::$transport = function (string $url, array $headers) use ($real, &$seen) { $seen[] = [$url, $headers]; return $real($url, $headers); };
+    try
+    {
+        $src = $s->Add('library', 'Tag: Big Beach, sunset', ['key' => str_repeat('k', 30), 'sort' => 'popular']);
+        same(true, $src['adult'], 'the source is adult');
+        same(['tags' => 'big-beach,sunset', 'sort' => 'popular'], $src['config'], 'what it shows, the key left out of the view');
+        ok(!str_contains($src['address'], 'kkkk'), 'no key in the address');
+        ok(in_array('X-RapidAPI-Key: ' . str_repeat('k', 30), $seen[0][1], true) && in_array('X-RapidAPI-Host: ' . Library::HOST, $seen[0][1], true), 'key and host as headers');
+        ok(!str_contains($seen[0][0], 'kkkk') && str_contains($seen[0][0], 'tags=big-beach%2Csunset') && str_contains($seen[0][0], 'sort=popular'), 'key never in the address: ' . $seen[0][0]);
+        $s->Update($src['id'], ['adult' => false, 'name' => 'Beach']);
+        same(true, $s->Get($src['id'])['adult'], 'stays adult');
+        $s->Refresh($src['id']);
+        same(null, $s->Get($src['id'])['error'], 'read with the key kept through the update');
+        $rows = array_column($db->All('SELECT ext_id, title, adult, duration, thumb, tags, play, published FROM items'), null, 'ext_id');
+        $ids = array_map('strval', array_keys($rows));
+        sort($ids);
+        same(['3', '7153684'], $ids, 'only https players');
+        same([1, 754, 'https://img.example/1.jpg'], [(int)$rows['7153684']['adult'], (int)$rows['7153684']['duration'], $rows['7153684']['thumb']], 'adult, 12:34, thumbnail');
+        ok(str_contains($rows['7153684']['tags'], 'Outdoor') && str_contains($rows['7153684']['tags'], 'Alex'), 'tags and performers as words');
+        same(['kind' => 'iframe', 'url' => 'https://player.example/e/3', 'page' => 'https://site.example/v/3'], json_decode($rows['3']['play'], true), 'its player, its page');
+        same('https://site.example/v/3', Views::External(json_decode($rows['3']['play'], true)), 'opens its page on the site');
+        same(strtotime('2026-11-30'), (int)$rows['7153684']['published'], 'date');
+        $seen = [];
+        $second = $s->Add('library', 'performer: Alex', []);
+        ok(in_array('X-RapidAPI-Key: ' . str_repeat('k', 30), $seen[0][1], true), 'the next library source uses the key already given');
+        same('library', $second['kind'], 'added');
+    }
+    finally
+    {
+        Http::$transport = $real;
+    }
 });
 
 test('folder: video files, titles cleaned, folder names sort them', function () use ($tmp) {

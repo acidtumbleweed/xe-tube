@@ -4,6 +4,7 @@ namespace XeTube;
 
 use XeTube\Fetch\Archive;
 use XeTube\Fetch\Folder;
+use XeTube\Fetch\Library;
 use XeTube\Fetch\M3u;
 use XeTube\Fetch\PeerTube;
 use XeTube\Fetch\Rss;
@@ -30,7 +31,19 @@ final class Sources
             'A video podcast or any feed with video enclosures.'],
         'folder' => ['Folder on this computer', 'Folder path (~/Videos)',
             'Your own video files, and the folders inside (their names help sort them).'],
+        'library' => ['Video library (18+, RapidAPI)', 'What to show: search words, or tag:…, category:…, performer:…, studio:…, or * for the newest',
+            'An adult video catalogue with its own embedded player, through RapidAPI: give your RapidAPI key (subscribe to the library\'s plan there first; there\'s a free one). Always adult: only offered while adult content is on.'],
     ];
+
+    /** Kinds offered only while adult content is on (everything they list is adult). */
+    public const ADULT_KINDS = ['library'];
+
+    /** The add form's kinds: [{kind, label, input, about}], without the adult-only ones while adult content is off. */
+    public static function Kinds(bool $adult): array
+    {
+        $kinds = array_filter(self::KINDS, fn($k) => $adult || !in_array($k, self::ADULT_KINDS, true), ARRAY_FILTER_USE_KEY);
+        return array_map(fn($k, $v) => ['kind' => $k, 'label' => $v[0], 'input' => $v[1], 'about' => $v[2]], array_keys($kinds), $kinds);
+    }
 
     /** Videos kept per source beyond what it offers now (what you marked is always kept). */
     public const KEEP = 300;
@@ -201,7 +214,7 @@ final class Sources
             'kind' => $row['kind'],
             'kindLabel' => self::KINDS[$row['kind']][0] ?? $row['kind'],
             'name' => $row['name'],
-            'config' => $config,
+            'config' => array_diff_key($config, ['key' => 1]),
             'address' => self::Address($row['kind'], $config),
             'live' => !empty($config['live']),
             'category' => $row['category'],
@@ -224,6 +237,7 @@ final class Sources
             'archive' => isset($c['collection']) ? 'https://archive.org/details/' . $c['collection'] : 'https://archive.org/search?query=' . rawurlencode((string)($c['query'] ?? '')),
             'peertube' => ($c['url'] ?? '') . (isset($c['channel']) ? '/c/' . $c['channel'] : ''),
             'folder' => (string)($c['path'] ?? ''),
+            'library' => 'Video library · ' . Library::Describe($c),
             default => (string)($c['url'] ?? ''),
         };
     }
@@ -234,7 +248,8 @@ final class Sources
 
     /**
      * A new source from what the person typed. $o: name (else the source's own), category ('' = sort each item),
-     * adult, live (YouTube), sort (Archive: popular | newest), search (PeerTube). Reads it once to check it works.
+     * adult, live (YouTube), sort (Archive: popular | newest; library: newest | popular | longest), search (PeerTube),
+     * key (library: a RapidAPI key; empty = the one another library source has). Reads it once to check it works.
      */
     public function Add(string $kind, string $input, array $o = []): array
     {
@@ -242,6 +257,8 @@ final class Sources
             throw new SourceError('There\'s no such kind of source.');
         if (trim($input) === '')
             throw new SourceError('Say where to read it from.');
+        if (in_array($kind, self::ADULT_KINDS, true) && !(bool)$this->db->Setting('adult', false))
+            throw new SourceError('That kind of source is adult only: turn adult content on in Settings first.');
         $r = match ($kind)
         {
             'youtube' => YouTube::Resolve($input),
@@ -250,6 +267,7 @@ final class Sources
             'peertube' => PeerTube::Resolve($input, (string)($o['search'] ?? '')),
             'rss' => Rss::Resolve($input),
             'folder' => Folder::Resolve($input),
+            'library' => Library::Resolve($input, trim((string)($o['key'] ?? '')) ?: $this->LibraryKey(), (string)($o['sort'] ?? 'newest')),
         };
         $config = $r['config'];
         if ($kind === 'youtube' && !empty($o['live']) && isset($config['channel']))
@@ -261,7 +279,8 @@ final class Sources
         if ($category !== '' && !Categories::Exists($category))
             throw new SourceError('There\'s no such category.');
         $name = trim((string)($o['name'] ?? '')) ?: $r['name'];
-        $id = $this->Insert($kind, mb_substr($name, 0, 120), $config, $category, !empty($o['adult']) || $category === Categories::ADULT, null);
+        $adult = !empty($o['adult']) || $category === Categories::ADULT || in_array($kind, self::ADULT_KINDS, true);
+        $id = $this->Insert($kind, mb_substr($name, 0, 120), $config, $category, $adult, null);
         return $this->Get($id);
     }
 
@@ -273,7 +292,7 @@ final class Sources
         $category = array_key_exists('category', $f) ? (string)$f['category'] : $s['category'];
         if ($category !== '' && !Categories::Exists($category))
             throw new SourceError('There\'s no such category.');
-        $config = $s['config'];
+        $config = $this->Config($id);
         if (array_key_exists('live', $f) && $s['kind'] === 'youtube' && isset($config['channel']))
         {
             if ($f['live'])
@@ -281,7 +300,7 @@ final class Sources
             else
                 unset($config['live']);
         }
-        $adult = array_key_exists('adult', $f) ? (bool)$f['adult'] : $s['adult'];
+        $adult = (array_key_exists('adult', $f) ? (bool)$f['adult'] : $s['adult']) || in_array($s['kind'], self::ADULT_KINDS, true);
         $this->db->Exec('UPDATE sources SET name = ?, category = ?, adult = ?, enabled = ?, config = ? WHERE id = ?', [
             $name !== '' ? $name : $s['name'], $category, $adult || $category === Categories::ADULT ? 1 : 0,
             array_key_exists('enabled', $f) ? ($f['enabled'] ? 1 : 0) : ($s['enabled'] ? 1 : 0), json_encode($config, JSON_UNESCAPED_SLASHES), $id]);
@@ -303,6 +322,21 @@ final class Sources
         $this->db->Exec('DELETE FROM sources WHERE id = ?', [$id]);
     }
 
+    /** A source's whole config (the view leaves secrets such as a library key out). */
+    private function Config(int $id): array
+    {
+        return json_decode((string)$this->db->Value('SELECT config FROM sources WHERE id = ?', [$id]), true) ?: [];
+    }
+
+    /** The RapidAPI key a library source already has (so the next one needn't ask again), or ''. */
+    private function LibraryKey(): string
+    {
+        foreach ($this->db->All("SELECT config FROM sources WHERE kind = 'library' ORDER BY id DESC") as $s)
+            if (($key = (string)((json_decode($s['config'], true) ?: [])['key'] ?? '')) !== '')
+                return $key;
+        return '';
+    }
+
     private function Insert(string $kind, string $name, array $config, string $category, bool $adult, ?string $builtin): int
     {
         return $this->db->Exec('INSERT INTO sources (kind, name, config, category, adult, builtin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -311,7 +345,7 @@ final class Sources
 
     private static function Same(array $a, array $b): bool
     {
-        unset($a['live'], $b['live'], $a['sort'], $b['sort']);
+        unset($a['live'], $b['live'], $a['sort'], $b['sort'], $a['key'], $b['key']);
         ksort($a);
         ksort($b);
         return $a == $b;
@@ -335,6 +369,7 @@ final class Sources
                 'peertube' => PeerTube::Fetch($s['config']),
                 'rss' => Rss::Fetch($s['config']),
                 'folder' => Folder::Fetch($s['config']),
+                'library' => Library::Fetch($this->Config($id)),
             };
             $this->Store($s, $r['items']);
             if ($s['kind'] === 'm3u')

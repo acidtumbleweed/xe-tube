@@ -12,11 +12,16 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   (setting `lineup_offered`); a key the person removed never comes back unless they restore the lineup.
 - **Adult content is hidden unless setting `adult` is on** (`Settings::Save` refuses to turn it on without
   `confirm_age`). Every `Catalog` query goes through `Where()`; a new query must too. An item is adult when its source
-  is or the source says so (`LooksAdult`, PeerTube nsfw); `Recategorize` never clears an item's own adult flag (the next
-  read does). Categories never guess Adult from words (`Classify` skips it).
+  is or the source says so (`LooksAdult`, PeerTube nsfw, every `library` video); `Recategorize` never clears an item's
+  own adult flag (the next read does). Categories never guess Adult from words (`Classify` skips it).
 - **A new kind of source** = a class in src/Fetch with `Resolve(input): {config, name}` and `Fetch(config): {items,
   name}` (item shape in `Sources::Store`), a `KINDS` entry, both `match`es in `Sources`, `Address`, and a test with
-  fixtures through `Http::$transport`. Every request goes through `Http::Get` (http(s) only, size cap, proxy env).
+  fixtures through `Http::$transport`. Every request goes through `Http::Get`/`Answer` (http(s) only, size cap, proxy env;
+  `$extra` headers = a key, and such a request never follows a redirect). **Adult-only kinds** (`Sources::ADULT_KINDS`:
+  `library` = `Fetch\Library`, an 18+ catalogue on RapidAPI, the person's key in config `key`) are left out of the add
+  form by `Sources::Kinds($adult)`, refused by `Add` while adult is off and always adult. Secrets in a config never
+  reach a page: `View` drops `key`, code that needs it reads `Sources::Config($id)`. Keep the wording generic (no
+  explicit words in labels, messages or docs).
 - **Store rules**: `ord` = the source's own order; items a read didn't list are found with `UNSEEN` (not the clock):
   live ones and m3u/folder entries go, other videos move behind (ord + 1000) and only `KEEP` stay, marked ones always.
 - **Taste** (`Taste::Affinity`) = picked categories + marks; rows and For you are ordered by it. Keep it local.

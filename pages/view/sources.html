@@ -10,8 +10,9 @@
                 <span class="help" data-about></span></label>
             <label class="field">Name <input name="name" placeholder="Its own name" maxlength="120"></label>
             <label class="field">Category <select name="category"><foreach collection="{catOptions}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label>
-            <label class="field" data-only="archive">Order <select name="sort"><option value="popular">Most watched</option><option value="newest">Newest</option></select></label>
+            <label class="field" data-only="archive library">Order <select name="sort"><option value="popular">Most watched</option><option value="newest">Newest</option></select></label>
             <label class="field" data-only="peertube">Search on the site <input name="search" placeholder="Optional"></label>
+            <label class="field" data-only="library">RapidAPI key <input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="Kept from your last library source if empty"></label>
             <label class="field check" data-only="youtube"><input type="checkbox" name="live"> Live channel (streams around the clock)</label>
             <label class="field check"><input type="checkbox" name="adult"> Adult content (18+)</label>
         </div>

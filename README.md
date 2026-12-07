@@ -208,6 +208,7 @@ Sources → Add a source. Anything you have the right to watch:
 | PeerTube | a site's address or a channel's (`…/c/name`), plus an optional search | that site's or channel's videos |
 | Video feed | an RSS or Atom feed with video enclosures | its episodes |
 | Folder | a folder on this computer | your video files, the folder names helping to sort them |
+| Video library (18+) | search words, or `tag:…`, `category:…`, `performer:…`, `studio:…` (slugs, several with commas), or `*`; plus your RapidAPI key | an adult catalogue's videos in its own embedded player; only offered while adult content is on |
 
 Pick a category for the whole source, or leave **Sort each video** and xe-tube places each one by its genre labels,
 title and tags.
@@ -215,6 +216,10 @@ title and tags.
 **Adult content** is off. A source marked 18+, and anything a playlist or site marks as adult, stays hidden everywhere
 (rows, categories, search, its own page) and there's no Adult category, until you turn it on in Settings and confirm
 you're 18 or older. xe-tube's own lineup has none.
+
+The **video library** kind is an adult catalogue reached through RapidAPI: sign up there, subscribe to the library's plan
+(a free one exists) and paste your RapidAPI key when you add it (later library sources reuse it). The key is sent only
+as a header to that API, never shown on a page, and travels with a backup only inside the drive vault.
 
 ## How it learns
 

@@ -339,7 +339,7 @@ function externalUrl(it) {
   if (it.external !== undefined) return it.external;
   const p = it.play || {};
   if (p.kind === 'youtube') return 'https://www.youtube.com/watch?v=' + p.id;
-  if (p.kind === 'iframe') return p.url.replace('/videos/embed/', '/w/').replace('/embed/', '/details/');
+  if (p.kind === 'iframe') return p.page || p.url.replace('/videos/embed/', '/w/').replace('/embed/', '/details/');
   if (p.kind === 'hls' || p.kind === 'file') return p.url;
   return '';
 }
@@ -1621,7 +1621,7 @@ async function sourcesView() {
     const o = form.kind.selectedOptions[0];
     qs('[data-input-label]', form).textContent = o.dataset.input;
     qs('[data-about]', form).textContent = o.dataset.about;
-    qsa('[data-only]', form).forEach((x) => { x.hidden = x.dataset.only !== o.value; });
+    qsa('[data-only]', form).forEach((x) => { x.hidden = !x.dataset.only.split(' ').includes(o.value); });
     qs('[data-pick]', form).hidden = !(o.value === 'folder' && form.dataset.canPick === 'true');
   };
   form.kind.onchange = kindInfo;

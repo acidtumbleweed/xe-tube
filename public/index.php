@@ -11,7 +11,7 @@
  *   GET  /media/{item}                        a file from a folder source (Range requests, for seeking)
  *   GET  /api/home, /api/categories, /api/category/{slug}?page=, /api/live, /api/search?q=, /api/items/{id},
  *        /api/channel/{id}?page= (a source's own page), /api/sources, /api/due, /api/settings
- *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?},
+ *   POST /api/sources/add {kind, input, name?, category?, adult?, live?, sort?, search?, key?},
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
  *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/start-over, /api/sources/iptv-org {kind: category|country, code}, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
  *        /api/youtube/subscribe {channel, name, category, tv: own|pool:<id>|new:<name>|off}, /api/youtube/place {source, tv},
@@ -125,7 +125,7 @@ if ($method === 'GET' || $method === 'HEAD')
                 json_out([
                     'sources' => array_values(array_filter($sources->All(), fn($s) => $adult || !$s['adult'])),
                     'hiddenAdult' => $adult ? 0 : count(array_filter($sources->All(), fn($s) => $s['adult'])),
-                    'kinds' => array_map(fn($k, $v) => ['kind' => $k, 'label' => $v[0], 'input' => $v[1], 'about' => $v[2]], array_keys(Sources::KINDS), Sources::KINDS),
+                    'kinds' => Sources::Kinds($adult),
                     'categories' => Categories::List($adult),
                     'canPickFolder' => $desktop,
                 ]);
