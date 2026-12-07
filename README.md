@@ -75,7 +75,7 @@ Between programmes the screen shows what's **up next** with a countdown, then ta
 later, with its picture drifting behind and a soft tune playing (made by xe-tube itself, at the TV's volume; muting
 mutes it too).
 
-- **↑ / ↓** (or Page Up / Page Down) change channel, **digits** (the number pad too) tune straight to one, **Enter**
+- **↑ / ↓** (or Page Up / Page Down) change channel (hold or press them quickly to flip: the number moves at once and the channel tunes in when you stop), **digits** (the number pad too) tune straight to one, **Enter**
   tunes at once, **Backspace** goes back to the last, **G** opens the guide, **I** shows what's on.
 - **The guide while you watch** (**G**, the bar's guide button, a remote's Guide key): it opens over the TV like a
   cable box's. The channel keeps playing in the top corner, the lit programme is described beside it with the clock,
@@ -93,7 +93,9 @@ mutes it too).
 - **← / →** (or + / −) turn the volume up and down with an on-screen bar, **M** mutes, or use 🔊 and the slider in the
   bar. The level is remembered. A live stream that comes in several qualities gets a **Quality** choice there (Auto by
   default).
-- **TV mode** (**F** or ⛶ TV mode): the channel fills the screen like a television, the bar and the mouse pointer hide
+- **TV mode** (**F** anywhere, 📺 in the top bar or ⛶ on a channel): the whole app becomes the TV, full screen and
+  larger, to use from the couch with the arrow keys and Enter; it stays on as you go from Home to the guide to a channel.
+  On a channel it fills the screen like a television, the bar and the mouse pointer hide
   until you move, the number and what's on show in the corner on each change, and switching channel shows a burst of
   static. The bar becomes a cable box's banner across the bottom (the number in its box, what's on, the clock). **Esc**
   or a double-click leaves it.

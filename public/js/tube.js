@@ -27,8 +27,8 @@ async function answer(res) {
 }
 
 /** A view's HTML from the server (errors come back as JSON {error}). */
-async function view(url) {
-  const res = await fetch(url, { headers: { Accept: 'text/html' } });
+async function view(url, signal = undefined) {
+  const res = await fetch(url, { headers: { Accept: 'text/html' }, signal });
   if (!res.ok || (res.headers.get('Content-Type') || '').includes('json')) {
     let msg = '';
     try { msg = (await res.json()).error; } catch { /* not JSON */ }
@@ -570,7 +570,7 @@ function youTubeProgress(f, it) {
 // is now. The clock is the server's (`skew`). A programme that runs behind (YouTube's ads stop its clock) either uses its
 // break (absorb: it finishes, running over if it must) or skips ahead to where it should be (strict).
 
-const tv = { skew: 0, last: null, number: null, digits: '', digitTimer: 0, osdTimer: 0, data: null };
+const tv = { skew: 0, last: null, number: null, digits: '', digitTimer: 0, osdTimer: 0, data: null, target: null, tuneSeq: 0, flipTimer: 0, abort: null };
 const serverNow = () => Date.now() / 1000 + tv.skew;
 const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
@@ -733,11 +733,32 @@ async function tvView(number) {
   await tune(number);
 }
 
-// Tunes to a channel (the hash follows without a new page) and starts what's on.
-async function tune(number) {
-  const seq = state.seq;
-  // Changing channel: a clean fade with the number (the retro look keeps its snow); static is for a channel that
-  // can't be reached.
+// Flipping like a real set: every press moves the number at once (the channel's number and name on screen, the
+// picture switched off), and the channel loads only once the presses stop (`FLIP_MS`). Only the last one is asked for;
+// one still loading when another starts is called off (`tv.abort`), so presses never pile up on the server.
+const FLIP_MS = 450;
+function flip(dir) {
+  const d = tv.data;
+  const nums = d?.numbers;
+  if (!nums?.length) return;
+  let i = nums.indexOf(tv.target ?? tv.number);
+  if (i < 0) i = dir > 0 ? -1 : 0;
+  goTo(nums[(i + dir + nums.length) % nums.length]);
+}
+/** Heads for a channel: shown at once, loaded after a pause (digits, Last, the guide and the bar's buttons too). */
+function goTo(number, wait = FLIP_MS) {
+  if (!number) return;
+  tv.target = number;
+  switching(number);
+  clearTimeout(tv.flipTimer);
+  tv.flipTimer = setTimeout(() => tune(number), wait);
+}
+/** The picture goes while it changes: the player stops (no stream left running), a clean fade with the number. */
+function switching(number) {
+  stopPlayer();
+  stopPlayer = () => {};
+  tv.abort?.abort();
+  const name = tv.data?.names?.[number] ?? '';
   const screen = qs('[data-screen]');
   if (screen) {
     if (retro()) tvStatic(900, true);
@@ -748,16 +769,33 @@ async function tune(number) {
       screen.append(tpl('tune-card', { number: String(number) }));
     }
   }
+  osd(tpl('osd-going', { number: String(number), name }), 2500);
+}
+
+// Tunes to a channel (the hash follows without a new page) and starts what's on.
+async function tune(number) {
+  const seq = state.seq;
+  const mine = ++tv.tuneSeq;
+  clearTimeout(tv.flipTimer);
+  if (!qs('[data-screen]')?.classList.contains('switching')) switching(number);
+  tv.abort?.abort();
+  const ac = new AbortController();
+  tv.abort = ac;
   let html;
   try {
-    html = await view('/view/tv/' + number);
+    html = await view('/view/tv/' + number, ac.signal);
   } catch (err) {
+    if (mine !== tv.tuneSeq) return; // a newer press took over
     tv.digits = '';
+    tv.target = null;
+    const screen = qs('[data-screen]');
     if (screen?.isConnected) { screen.classList.remove('switching'); qs('[data-tune-card]', screen)?.remove(); }
     if (qs('[data-osd]')) { noSignal(); osd(tpl('osd-error', { number: String(number), text: err.message })); }
     else failed(err);
     return;
   }
+  if (mine !== tv.tuneSeq) return;
+  tv.target = null;
   if (seq !== state.seq) return;
   stopPlayer();
   stopPlayer = () => {};
@@ -772,7 +810,7 @@ async function tune(number) {
     history.replaceState(null, '', '#/tv/' + tv.number);
     state.lastHash = location.hash;
   }
-  qsa('[data-ch]', el).forEach((b) => b.onclick = () => tune(Number(b.dataset.ch)));
+  qsa('[data-ch]', el).forEach((b) => b.onclick = () => flip(Number(b.dataset.ch) === d.nextChannel ? 1 : -1));
   qs('[data-tvmode]', el).onclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
   qs('[data-retro]', el).onclick = () => setRetro(!retro());
   qs('[data-retro]', el).classList.toggle('on', retro());
@@ -1123,16 +1161,16 @@ document.addEventListener('keydown', (e) => {
     osd(tpl('osd-digits', { digits: tv.digits }), 2500);
     clearTimeout(tv.digitTimer);
     tv.digitTimer = setTimeout(() => { const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }, 1500);
-  } else if (k === 'ArrowUp' || k === 'PageUp' || REMOTE_UP.has(k)) { e.preventDefault(); tune(d.nextChannel); }
-  else if (k === 'ArrowDown' || k === 'PageDown' || REMOTE_DOWN.has(k)) { e.preventDefault(); tune(d.prev); }
-  else if (k === 'MediaLast' && tv.last !== null) { e.preventDefault(); tune(tv.last); }
+  } else if (k === 'ArrowUp' || k === 'PageUp' || REMOTE_UP.has(k)) { e.preventDefault(); flip(1); }
+  else if (k === 'ArrowDown' || k === 'PageDown' || REMOTE_DOWN.has(k)) { e.preventDefault(); flip(-1); }
+  else if (k === 'MediaLast' && tv.last !== null) { e.preventDefault(); goTo(tv.last, 0); }
   else if (k === 'Guide') { e.preventDefault(); openTvGuide().catch(failed); }
   else if (k === 'Info') { e.preventDefault(); osdInfo(); }
   else if (k === 'Exit' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
   else if (k === 'ArrowRight' || k === '+' || k === '=' || e.code === 'NumpadAdd') { e.preventDefault(); changeVolume(5); }
   else if (k === 'ArrowLeft' || k === '-' || e.code === 'NumpadSubtract') { e.preventDefault(); changeVolume(-5); }
   else if (k === 'Enter' && tv.digits) { e.preventDefault(); clearTimeout(tv.digitTimer); const n = Number(tv.digits); tv.digits = ''; if (n) tune(n); }
-  else if (k === 'Backspace' && tv.last !== null) { e.preventDefault(); tune(tv.last); }
+  else if (k === 'Backspace' && tv.last !== null) { e.preventDefault(); goTo(tv.last, 0); }
   else if (k === 'm' || k === 'M') toggleMute();
   else if (k === 'f' || k === 'F') tvMode(!document.documentElement.classList.contains('tv-mode'));
   else if (k === 'r' || k === 'R') setRetro(!retro());
@@ -1145,8 +1183,8 @@ document.addEventListener('keydown', (e) => {
 if ('mediaSession' in navigator) {
   const onTv = (fn) => () => { if (state.view === 'tv' && tv.data) fn(tv.data); };
   try {
-    navigator.mediaSession.setActionHandler('nexttrack', onTv((d) => tune(d.nextChannel)));
-    navigator.mediaSession.setActionHandler('previoustrack', onTv((d) => tune(d.prev)));
+    navigator.mediaSession.setActionHandler('nexttrack', onTv(() => flip(1)));
+    navigator.mediaSession.setActionHandler('previoustrack', onTv(() => flip(-1)));
     // The TV can't be paused; on-demand videos can.
     navigator.mediaSession.setActionHandler('pause', () => { if (state.view !== 'tv') qs('[data-player] video')?.pause(); });
     navigator.mediaSession.setActionHandler('play', () => { qs('[data-player] video')?.play().catch(() => {}); });
@@ -1300,7 +1338,7 @@ function tvMode(on) {
     void screen?.offsetWidth;
     screen?.classList.add('power-on');
     hiss(250);
-    setTimeout(osdInfo, 500);
+    if (qs('[data-player]')) setTimeout(osdInfo, 500);
     return;
   }
   const done = () => {
@@ -2081,7 +2119,8 @@ async function route() {
   stopPlayer = () => {};
   const [, page = '', arg = ''] = hash.match(/^#\/([^/]*)\/?(.*)$/) || [];
   state.view = page === '' ? 'home' : page === 'c' ? 'c-' + arg : page;
-  if (!(page === 'tv' && arg)) tvMode(false);
+  // TV mode stays on from page to page (the whole app is the TV); only the channel page hides the top bar.
+  document.documentElement.classList.toggle('on-channel', page === 'tv' && !!arg);
   markNav();
   if (back && restorePage(hash)) { solidTop(); return; }
   kept.delete(hash);
@@ -2122,7 +2161,13 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); qs('[data-search] input').focus(); }
+  // F = TV mode on any page (the channel page's remote handles its own F); Exit leaves it.
+  if (!typing && qs('[data-modal]').hidden && !(state.view === 'tv' && qs('[data-player]'))) {
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); tvMode(!document.documentElement.classList.contains('tv-mode')); }
+    else if (e.key === 'Exit' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
+  }
 });
+qs('[data-top] [data-tvmode-top]').onclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
 window.addEventListener('pagehide', () => stopPlayer());
 
 route();

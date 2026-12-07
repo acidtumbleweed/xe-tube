@@ -100,6 +100,8 @@ img { display: block; }
     filter: grayscale(.3);
 }
 .icon-btn:hover, .icon-btn.on { background: rgb(255 255 255 / .12); filter: none; }
+.tv-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html.tv-mode .tv-btn { background: var(--sel); color: #fff; }
 .clock { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 82px; text-align: right; color: #dfe5f0; }
 .updating { white-space: nowrap; }
 .live-dot::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px rgb(255 59 77 / .25); vertical-align: 1px; }
@@ -716,7 +718,14 @@ html.tv-mode .btn .leave { display: inline; }
 .btn[data-retro].on { border-color: var(--accent-2); color: #fff; }
 
 html.tv-mode, html.tv-mode body { background: #000; }
-html.tv-mode .top, html.tv-mode .tv-later, html.tv-mode .assist { display: none !important; }
+html.tv-mode.on-channel .top, html.tv-mode .tv-later, html.tv-mode .assist { display: none !important; }
+/* TV mode on every other page: the whole app is the TV, read from the couch. Bigger (zoom keeps the layout's
+   proportions), a cable-box banner on top, thick focus rings; the arrow keys and Enter (the remote) move and pick. */
+html.tv-mode:not(.on-channel) .screen { zoom: 1.22; }
+html.tv-mode:not(.on-channel) .top { background: linear-gradient(180deg, #13213d 0%, #0a1224 100%); border-bottom: 2px solid #2a3c62; box-shadow: 0 6px 24px rgb(0 0 0 / .55); }
+html.tv-mode:not(.on-channel) .tabs a { font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+html.tv-mode:not(.on-channel) :focus-visible { outline-width: 4px; outline-offset: 3px; }
+html.tv-mode:not(.on-channel) .main { scrollbar-width: none; }
 html.tv-mode .app { grid-template-columns: 1fr; }
 html.tv-mode .tv { position: fixed; inset: 0; z-index: 40; padding: 0; background: #000; display: grid; place-items: center; overflow: hidden; }
 html.tv-mode .tv-screen { width: min(100vw, calc(100vh * 16 / 9)); margin: 0; }

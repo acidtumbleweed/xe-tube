@@ -39,6 +39,10 @@ final class Tv
      * none: the person picks which on the channels page (`LiveChoices`, `AddLive`).
      */
     public const LIVE_AUTO = 40;
+    /** Asking YouTube before tuning in (`CheckAhead`): its time limit, and how long to stop asking after no answer. */
+    public const CHECK_SECONDS = 3;
+    public const CHECK_PAUSE = 'embed_check_pause';
+    public const CHECK_PAUSE_SECONDS = 600;
     /** Streams checked in one request (the page asks a few requests at a time). */
     public const CHECK_MAX = 8;
     /** A check is shown for this long. */
@@ -769,36 +773,42 @@ final class Tv
             'prev' => $i === false ? null : $numbers[($i - 1 + count($numbers)) % count($numbers)],
             'nextChannel' => $i === false ? null : $numbers[($i + 1) % count($numbers)],
             'numbers' => $numbers,
+            // Every channel's name by number: the remote shows where it's going before the channel has loaded.
+            'names' => array_column($all, 'name', 'number'),
         ];
     }
 
     /**
      * YouTube lets owners stop a video playing outside youtube.com (or outside some countries); the TV would show "This
-     * video is unavailable" for a whole slot. Before tuning in, what's on and next are asked about once (oEmbed, kept in
+     * video is unavailable" for a whole slot. Before tuning in, what's on is asked about once (oEmbed, kept in
      * items.embed) and any that can't play here are taken out (a few rounds: the replacement is checked too).
      */
     private function CheckAhead(int $number): void
     {
-        for ($round = 0; $round < 4; $round++)
+        // Tuning waits for this, so it stays short: only what's on now, a few seconds at most, and after an answer
+        // that didn't come (offline, YouTube slow or refusing) no asking for a while. The player's own error catches
+        // the rest (`Unplayable`).
+        if ((int)$this->db->Setting(self::CHECK_PAUSE, 0) > time())
+            return;
+        for ($round = 0; $round < 3; $round++)
         {
-            $bad = false;
-            foreach ($this->db->All("SELECT i.id, i.play FROM schedule sc JOIN channels c ON c.id = sc.channel_id JOIN items i ON i.id = sc.item_id
-                JOIN sources s ON s.id = i.source_id WHERE c.number = ? AND sc.ends_at > ? AND s.kind = 'youtube' AND i.embed IS NULL ORDER BY sc.starts_at LIMIT 2",
-                [$number, $this->now]) as $r)
-            {
-                $ok = Fetch\YouTube::Embeddable((string)((json_decode($r['play'], true) ?: [])['id'] ?? ''));
-                if ($ok === null)
-                    continue;
-                if ($ok)
-                    $this->db->Exec('UPDATE items SET embed = 1 WHERE id = ?', [$r['id']]);
-                else
-                {
-                    $this->Unplayable((int)$r['id']);
-                    $bad = true;
-                }
-            }
-            if (!$bad)
+            $r = $this->db->One("SELECT i.id, i.play FROM schedule sc JOIN channels c ON c.id = sc.channel_id JOIN items i ON i.id = sc.item_id
+                JOIN sources s ON s.id = i.source_id WHERE c.number = ? AND sc.ends_at > ? AND s.kind = 'youtube' AND i.embed IS NULL ORDER BY sc.starts_at LIMIT 1",
+                [$number, $this->now]);
+            if ($r === null)
                 return;
+            $ok = Fetch\YouTube::Embeddable((string)((json_decode($r['play'], true) ?: [])['id'] ?? ''), self::CHECK_SECONDS);
+            if ($ok === null)
+            {
+                $this->db->SetSetting(self::CHECK_PAUSE, time() + self::CHECK_PAUSE_SECONDS);
+                return;
+            }
+            if ($ok)
+            {
+                $this->db->Exec('UPDATE items SET embed = 1 WHERE id = ?', [$r['id']]);
+                return;
+            }
+            $this->Unplayable((int)$r['id']);
         }
     }
 

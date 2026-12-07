@@ -28,7 +28,7 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   Settings that change what's planned call `Rebuild()`. Lengths: `YouTube::Lengths` (Videos tab), Archive `runtime` +
   `Archive::File` (MP4, kept in items.stream), `Duration::Mp4`, `Taste::Progress`. The page keeps to the server's clock
   (`tv.skew`); modes absorb | strict. **Videos that won't play here** (`items.embed`: NULL unknown, 0 refused, 1 oEmbed
-  allows, 2 played here): `Tv::CheckAhead` asks oEmbed about what's on/next before tuning in; the player reports any
+  allows, 2 played here): `Tv::CheckAhead` asks oEmbed about what's on now, at most one unknown video, `CHECK_SECONDS` each, while tuning in (an unanswered check pauses the checks for `CHECK_PAUSE_SECONDS`, setting `CHECK_PAUSE`: a slow network must never hold up tuning, or tunes pile up on the PHP server's few workers and the app freezes); the player reports any
   YouTube error (`youTubeTalk` onError → POST /api/items/{id}/unplayable → `Tv::Unplayable`: off every schedule, the
   channel re-planned from that point); a source with `REFUSED_SOURCE` refused and none played (owners who refuse every
   app: error 152) stays off the TV. Never pretend to be another site to get round an owner's choice.
@@ -63,8 +63,14 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   Only volume (🔊 + slider, `drawVolumeControl`) and, for HLS with several levels, Quality (`qualityChoice`, hls.js
   levels) in the bar. The bar's buttons are 40px `.tv-ico` inline-SVG icons with a tooltip each (no text labels). A `.tv-glass` covers the picture always (hidden only under a `.ph-msg` so its buttons work), so a
   click never gives the keys to YouTube's iframe; bar inputs blur after use so ↑/↓ stay channels.
+- **Changing channel** (tube.js): ↑/↓, the ⌃⌄ buttons and media keys call `flip(±1)` (next/previous in `tv.data.numbers`
+  from `tv.target`, the channel being gone to), which shows the number + name at once (`switching`: the old player stops,
+  the request in flight is aborted) and tunes after `FLIP_MS` of quiet (`goTo`); `tune()` ignores any answer but the
+  latest (`tv.tuneSeq`). Never tune on every key press.
 - **TV mode** (tube.js `tvMode`): class `tv-mode` on `<html>` + fullscreen on `<html>` (so re-rendering on a channel
-  change keeps it). Volume = YouTube postMessage /
+  change keeps it). It's the whole app's: F (or the top bar's 📺 `data-tvmode-top`) on any page, it stays on while you
+  move between pages (`route` only sets `html.on-channel`), the top bar hides only on a channel page; other pages get
+  the 10-foot look under `html.tv-mode:not(.on-channel)` (zoomed, banner top bar, thick focus). Volume = YouTube postMessage /
   `video.volume`, localStorage `xe-tube-volume`; retro = `html.retro` (CSS only + a WebAudio hiss; soft scanlines, never colour stripes: crossed they read as tiles), `xe-tube-retro`;
   changing channel = `.tv-screen.switching` (picture softened) + the `tune-card` number, then `.tuned` fades the new one in;
   static (the `[data-static]` canvas, drawn at half the screen size, never stretched from a tiny one) is kept for no
