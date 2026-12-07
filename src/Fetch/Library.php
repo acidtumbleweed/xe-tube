@@ -7,9 +7,8 @@ use XeTube\SourceError;
 
 /**
  * An 18+ video library reached through RapidAPI (a catalogue with a search and a permanent embedded player per video;
- * the person brings their own RapidAPI key). Everything it lists is adult. Its player (another site's, inside it) waits
- * for a tap and opens ad windows, which the desktop window can't give it: `play.browser` = it plays in the person's web
- * browser (the watch page offers that first, trying it here second), and it never goes on the TV.
+ * the person brings their own RapidAPI key). Everything it lists is adult. Its player (another site's) starts with a
+ * click into its own frame: `play.browser` = the watch page gives it the whole window and the TV lets clicks through.
  *
  * config: {key: "RapidAPI key", host?: "…p.rapidapi.com", query?, tags?, categories?, performers?, studios?,
  *          sort?: newest | popular | longest}

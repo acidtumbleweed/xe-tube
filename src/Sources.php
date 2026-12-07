@@ -35,9 +35,6 @@ final class Sources
             'An adult video catalogue with its own embedded player, through RapidAPI: give your RapidAPI key (subscribe to the library\'s plan there first; there\'s a free one). Always adult: only offered while adult content is on.'],
     ];
 
-    /** Kinds whose videos play only in a web browser: never on the TV (no channel of their own, left out of mixes). */
-    public const BROWSER_KINDS = ['library'];
-
     /** Kinds offered only while adult content is on (everything they list is adult). */
     public const ADULT_KINDS = ['library'];
 

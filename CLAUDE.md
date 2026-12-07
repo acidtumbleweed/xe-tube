@@ -21,10 +21,10 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   `$extra` headers = a key, and such a request never follows a redirect). **Adult-only kinds** (`Sources::ADULT_KINDS`:
   `library` = `Fetch\Library`, an 18+ catalogue on RapidAPI, the person's key in config `key`) are left out of the add
   form by `Sources::Kinds($adult)`, refused by `Add` while adult is off and always adult. Secrets in a config never
-  reach a page: `View` drops `key`, code that needs it reads `Sources::Config($id)`. **Browser-only players**
-  (`play.browser`, kinds in `Sources::BROWSER_KINDS`: another site's player that waits for a tap and opens ad
-  windows, which the desktop window sends outside): the watch page shows `player-browser` (Play in your browser first,
-  Try playing it here second), `Tv::Sync` gives them no channel and `Candidates` leaves them out of mixes. Keep the wording generic (no
+  reach a page: `View` drops `key`, code that needs it reads `Sources::Config($id)`. **Click-in players**
+  (`play.browser`: another site's player that starts with a click into its own frame): the watch page gives it the
+  whole window (`html.frame-full`, only the `frame-bar` corner: Back, Open in browser; keys typed into its frame never
+  reach the page); the TV's one exception to its glass is `.tv-screen.touch` for them (clicks go into the player). Keep the wording generic (no
   explicit words in labels, messages or docs).
 - **Store rules**: `ord` = the source's own order; items a read didn't list are found with `UNSEEN` (not the clock):
   live ones and m3u/folder entries go, other videos move behind (ord + 1000) and only `KEEP` stay, marked ones always.

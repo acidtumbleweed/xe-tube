@@ -415,15 +415,15 @@ function play(it, resume, tvLook = false) {
       const quiet = youTubeTalk(f, tvLook ? keepYouTubePlaying(f) : null, (code) => playerMessage(box, ytBlocked(code), it));
       stopPlayer = () => { quiet(); unload(f); };
     }
-  } else if (p.kind === 'iframe' && p.browser && !it.here) {
-    // Another site's player that needs a real browser (`play.browser`): the browser first, here only if asked.
-    const m = tpl('player-browser');
-    const img = qs('[data-poster]', m);
-    if (it.thumb) { img.src = it.thumb; img.hidden = false; }
-    qs('[data-open]', m).dataset.open = externalUrl(it) || p.url;
-    qs('[data-here]', m).onclick = () => play({ ...it, here: true }, resume, tvLook);
-    box.replaceChildren(m);
-    qs('[data-open]', m).focus({ preventScroll: true });
+  } else if (p.kind === 'iframe' && p.browser) {
+    // Another site's player that's used by clicking into it (`play.browser`): it fills the window with nothing of ours
+    // over it but a small Back / Open in browser corner (keys typed into its frame never reach this page).
+    const f = frame(p.url, it.title);
+    const bar = tpl('frame-bar');
+    qs('[data-open]', bar).dataset.open = externalUrl(it) || p.url;
+    box.replaceChildren(f, bar);
+    document.documentElement.classList.add('frame-full');
+    stopPlayer = () => { document.documentElement.classList.remove('frame-full'); unload(f); };
   } else if (p.kind === 'iframe') {
     const f = frame(p.url, it.title);
     box.replaceChildren(f);
@@ -1122,6 +1122,16 @@ function playAt(box, slot, offset, d) {
     });
     return { pos: () => s.pos, playing: () => s.playing, ended: () => s.ended, seek: (t) => send('seekTo', [t, true]),
       stop: () => { stop(); save(); unload(f); } };
+  }
+  if (p.kind === 'iframe' && p.browser) {
+    // The exception to the TV's glass: a player that starts with a click into its own frame gets the clicks.
+    const screen = box.closest('.tv-screen');
+    const f = frame(p.url, slot.title);
+    box.replaceChildren(f);
+    screen?.classList.add('touch');
+    tvNote('Click the picture to start it. Click outside it (or the bar) for the channel keys again.');
+    return { pos: () => null, playing: () => false, ended: () => false, seek: () => {},
+      stop: () => { screen?.classList.remove('touch'); unload(f); } };
   }
   if (p.kind === 'iframe') {
     // PeerTube's embed takes a start; the Archive's doesn't (those play from their MP4 when they have one).
