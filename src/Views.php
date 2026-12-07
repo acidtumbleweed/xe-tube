@@ -49,7 +49,7 @@ final class Views
                 : $this->Render('view/show', $this->Show((int)$arg)),
             'shows' => $this->Render('view/shows', $this->ShowList()),
             'actions' => $this->Render('view/actions', ['it' => $this->Actions(($this->catalog)()->Item((int)$arg))]),
-            'guide' => $this->Render('view/guide', $this->Guide(isset($q['from']) && $q['from'] !== '' ? (int)$q['from'] : null)),
+            'guide' => $this->Render('view/guide', $this->Guide(isset($q['from']) && $q['from'] !== '' ? (int)$q['from'] : null, (int)($q['watching'] ?? 0))),
             'tv' => $this->Render('view/tv', $this->Tune((int)$arg)),
             'channels' => $this->Render('view/channels', $this->Channels()),
             'live-pick' => $this->Render('view/live-pick', $this->LivePick()),
@@ -579,8 +579,12 @@ final class Views
 
     // region TV
 
-    /** The guide: channels × three hours, each slot placed in % of the width; runs of short videos drawn as one block. */
-    private function Guide(?int $from): array
+    /**
+     * The guide: channels × three hours, each slot placed in % of the width; runs of short videos drawn as one block.
+     * $watching = the channel on now (its row is lit). A network's versions (`Networks`) sit together: the lead (the one
+     * being watched, else the first) where the first of them is, the others folded under it (`fold` on the lead).
+     */
+    private function Guide(?int $from, int $watching = 0): array
     {
         $d = ($this->tv)()->Guide($from, 3);
         $span = $d['to'] - $d['from'];
@@ -646,8 +650,12 @@ final class Views
                     ];
                 }
             }
-            $channels[] = ['number' => $c['number'], 'icon' => $c['icon'], 'name' => $c['name'], 'blocks' => $blocks];
+            // A stream's name without its playlist's notes ("(1080p)", "[Geo-blocked]").
+            $name = trim((string)preg_replace(['~\s*\(\d{3,4}[pi]\)~i', '~\s*\[[^\]]*\]~'], '', $c['name'])) ?: $c['name'];
+            $channels[] = ['number' => $c['number'], 'icon' => $c['icon'], 'name' => $name, 'full' => $name, 'blocks' => $blocks,
+                'watching' => $c['number'] === $watching, 'group' => '', 'fold' => null, 'member' => false, 'category' => $c['category'], 'kind' => $c['kind']];
         }
+        $channels = self::Fold($channels);
         return [
             'channels' => $channels,
             'count' => self::Plural(count($channels), 'channel', 'channels'),
@@ -655,7 +663,47 @@ final class Views
             'ticks' => $ticks,
             'from' => $d['from'], 'to' => $d['to'], 'now' => $now,
             'earlier' => $d['from'] - 3 * 3600, 'later' => $d['from'] + 3 * 3600,
+            'watching' => $watching,
+            'networks' => (bool)array_filter($channels, fn($c) => $c['fold'] !== null),
         ];
+    }
+
+    /** Puts each network's channels together under its lead (see `Guide`). */
+    private static function Fold(array $channels): array
+    {
+        $groups = Networks::Group($channels);
+        $in = [];
+        foreach ($groups as $n => $g)
+        {
+            $lead = $g['members'][0];
+            foreach ($g['members'] as $i)
+                if ($channels[$i]['watching'])
+                    $lead = $i;
+            $id = 'n' . $n;
+            foreach ($g['members'] as $i)
+            {
+                $in[$i] = $g['members'][0];
+                $channels[$i]['group'] = $id;
+                $channels[$i]['member'] = $i !== $lead;
+                // Under the lead, what tells it apart: "Boston" for CBS News Boston.
+                $rest = trim(mb_substr($channels[$i]['name'], mb_strlen($g['label'])), " -–:·");
+                if ($i !== $lead && $rest !== '' && mb_stripos($channels[$i]['name'], $g['label']) === 0)
+                    $channels[$i]['name'] = '· ' . $rest;
+            }
+            $channels[$lead]['fold'] = ['id' => $id, 'label' => $g['label'], 'more' => count($g['members']) - 1];
+            $channels[$lead]['lead'] = true;
+            $order[$g['members'][0]] = array_merge([$lead], array_values(array_diff($g['members'], [$lead])));
+        }
+        $out = [];
+        foreach ($channels as $i => $c)
+        {
+            if (!isset($in[$i]))
+                $out[] = $c;
+            elseif ($in[$i] === $i)
+                foreach ($order[$i] as $j)
+                    $out[] = $channels[$j];
+        }
+        return $out;
     }
 
     /** Tuning in: the bar under the screen, what's later, the on-screen info, and the tune data the player runs from. */

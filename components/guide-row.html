@@ -1,4 +1,8 @@
-<div class="guide-row" data-chan="{c[number]}  {c[name]}">
-    <a class="guide-ch" href="#/tv/{c[number]}"><span class="num">{c[number]}</span><span class="ic">{c[icon]}</span><span class="nm">{c[name]}</span></a>
+<div class="guide-row" class:watching="{c[watching]}" class:member="{c[member]}" class:lead="{c[fold]}" data-group="{c[group]}" data-chan="{c[number]}  {c[full]}">
+    <div class="guide-ch">
+        <a class="ch-link" href="#/tv/{c[number]}" title="{c[full]}"><span class="num">{c[number]}</span><span class="ic">{c[icon]}</span><span class="nm">{c[name]}</span></a>
+        <if cond="{c[fold]}"><button type="button" class="fold" data-fold="{c[fold][id]}" aria-expanded="false"
+            title="{c[fold][label]}: {c[fold][more]} more of its channels (Enter shows them)">+{c[fold][more]}</button></if>
+    </div>
     <div class="guide-track"><foreach collection="{c[blocks]}" as="b"><guide-block b="{b}" number="{c[number]}" /></foreach></div>
 </div>

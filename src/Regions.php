@@ -85,6 +85,12 @@ final class Regions
         return mb_chr(0x1F1E6 + ord($code[0]) - 97) . mb_chr(0x1F1E6 + ord($code[1]) - 97);
     }
 
+    /** Every country's name, lower-cased (whole names: "united states"). */
+    public static function Countries(): array
+    {
+        return array_values(array_unique(array_map(fn($x) => mb_strtolower($x[0]), self::Map())));
+    }
+
     private static function Map(): array
     {
         if (self::$map === null)

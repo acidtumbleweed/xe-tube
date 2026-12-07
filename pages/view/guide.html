@@ -1,4 +1,4 @@
-<div class="guide-page" data-guide-from="{from}" data-guide-to="{to}" data-guide-now="{now}">
+<div class="guide-page" data-guide-from="{from}" data-guide-to="{to}" data-guide-now="{now}" data-guide-watching="{watching}">
     <section class="guide-info" data-guide-info>
         <div class="gi-text">
             <div class="gi-ch" data-gi-ch>TV guide · {count}</div>
@@ -7,17 +7,19 @@
             <div class="gi-info muted" data-gi-info></div>
         </div>
         <div class="gi-pic" data-gi-pic></div>
+        <div class="gi-clock" data-gi-clock aria-hidden="true"></div>
     </section>
     <div class="guide-bar">
         <span class="guide-day">{day}</span><span class="grow"></span>
         <button type="button" class="btn small" data-shift="{earlier}">◀ Earlier</button>
         <button type="button" class="btn small" data-shift="">Now</button>
         <button type="button" class="btn small" data-shift="{later}">Later ▶</button>
-        <a class="btn small" href="#/channels">Channels</a>
+        <if cond="{networks}"><button type="button" class="btn small" data-networks title="A network's channels (CBS News Boston, Chicago, …) on one row, or each on its own">Networks: together</button></if>
+        <a class="btn small" href="#/channels" data-guide-channels>Channels</a>
     </div>
     <if cond="{channels}">
         <div class="guide" data-guide><div class="guide-in">
-            <div class="guide-row guide-times"><div class="guide-ch muted small">Ch</div>
+            <div class="guide-row guide-times"><div class="guide-ch muted small">{day}</div>
                 <div class="guide-track"><foreach collection="{ticks}" as="t"><span class="tick" style="left:{t[left]}%">{t[label]}</span></foreach></div></div>
             <foreach collection="{channels}" as="c"><guide-row c="{c}" /></foreach>
             <div class="guide-now" data-now hidden></div>
@@ -25,4 +27,5 @@
     <else />
         <empty-state title="No channels yet"><p>Every source becomes a channel once it has been read.</p></empty-state>
     </if>
+    <div class="guide-keys" aria-hidden="true"><span><kbd>▲▼</kbd> Channels</span><span><kbd>◀▶</kbd> Earlier / later</span><span><kbd>OK</kbd> Watch</span><span class="gk-fold"><kbd>+</kbd> A network's other channels</span><span class="gk-close"><kbd>G</kbd> Close the guide</span></div>
 </div>

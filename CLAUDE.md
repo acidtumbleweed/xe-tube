@@ -81,6 +81,15 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   "movie/film" in the title), `Members('movies')` = the Movies page/tile and mixes by category; home rows show a
   category's own items. General sorting (`Classify`) never picks a film genre unless the item reads as a film. Changing
   words or rules = bump `Categories::VERSION` (every source sorted again once at start, `Sources::SortAgain`).
+- **The guide** (`Views::Guide`, view guide + components guide-row/guide-block; tube.js `wireGuide` for both places):
+  the Guide page (#/tv) and, on the TV page, **the guide over the picture** (`openTvGuide`/`closeTvGuide`, `.tv.guiding`
+  + `[data-tv-guide]`; the playing `.tv-screen` is only resized by CSS to the top corner, never moved in the DOM: a
+  moved iframe reloads). While it's open the TV's keys go to `guideKeys` (`spatial(dir, scope)` inside it). `?watching=`
+  lights the channel on now (`watching`). **Networks** (`Networks::Group`: same category, the shortest shared start of
+  the names; one word only when not `LOOSE`, a number or a country from `Regions::Countries`; mixes never) are folded by
+  `Views::Fold`: the lead (watched, else first) where the first member is, the others after it as `member` rows with
+  only what sets them apart; `.fold` (+N) opens them (localStorage `xe-tube-guide-open`), `xe-tube-networks` = each on
+  its own. Cable-box look = the `.tv-guide` rules and `html.tv-mode .tv-bar` (banner) in app.css. Keep the networks test green.
 - **Channel form** (view `channel-form`, tube.js `channelForm`): sources grouped by category (`Views::SourceGroups`),
   a find box, only-picked, Untick all, and pool chips (`Tv::Pools` sources) that tick a pool's sources. Never name a
   class `top` (it's the top bar's).

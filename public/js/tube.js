@@ -95,7 +95,10 @@ const top = qs('[data-top]');
 const solidTop = () => top.classList.toggle('solid', main.scrollTop > 8 || !!qs('.page, .watch', main));
 main.addEventListener('scroll', solidTop, { passive: true });
 function tick() {
-  qs('[data-clock]').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  qs('[data-clock]').textContent = t;
+  const banner = qs('[data-tv-clock]');
+  if (banner) banner.textContent = t;
 }
 tick();
 setInterval(tick, 5000);
@@ -571,22 +574,39 @@ const tv = { skew: 0, last: null, number: null, digits: '', digitTimer: 0, osdTi
 const serverNow = () => Date.now() / 1000 + tv.skew;
 const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+const guideUrl = (from) => '/view/guide?' + new URLSearchParams({ ...(from ? { from } : {}), ...(tv.number ? { watching: tv.number } : {}) });
+
 async function guideView(from = null) {
-  const el = await draw('/view/guide' + (from ? `?from=${from}` : ''));
+  const el = await draw(guideUrl(from));
   if (!el) return;
+  stopPlayer = wireGuide(el, { shift: (f) => guideView(f).catch(failed) });
+}
+
+// A network's channels folded under one row: which ones are open (by the lead's group id), and whether they're folded at all.
+const GUIDE_OPEN = 'xe-tube-guide-open', NETWORKS = 'xe-tube-networks';
+const guideOpen = new Set((() => { try { return JSON.parse(localStorage.getItem(GUIDE_OPEN) || '[]'); } catch { return []; } })());
+
+/**
+ * Wires a drawn guide (the page, or the one over the picture in TV mode): the now line and clock, paging, the info
+ * panel that follows the lit cell, a network's folded channels, and where it starts (the channel being watched).
+ * opts.shift(from) draws another three hours; opts.tune(number), when given, is used instead of following links.
+ * Returns what stops it.
+ */
+function wireGuide(el, opts) {
   const start = Number(el.dataset.guideFrom), end = Number(el.dataset.guideTo);
   tv.skew = Number(el.dataset.guideNow) - Date.now() / 1000;
-  const line = qs('[data-now]', el);
+  const line = qs('[data-now]', el), clockEl = qs('[data-gi-clock]', el);
   const place = () => {
-    if (!line) return;
+    if (!el.isConnected) return clearInterval(timer);
     const t = serverNow();
+    if (clockEl) clockEl.textContent = hm(t);
+    if (!line) return;
     line.hidden = t < start || t >= end;
     line.style.setProperty('--at', ((t - start) / (end - start)).toFixed(4));
   };
   place();
-  const timer = setInterval(place, 30000);
-  stopPlayer = () => clearInterval(timer);
-  qsa('[data-shift]', el).forEach((b) => b.onclick = () => guideView(b.dataset.shift ? Number(b.dataset.shift) : null).catch(failed));
+  const timer = setInterval(place, 15000);
+  qsa('[data-shift]', el).forEach((b) => b.onclick = () => opts.shift(b.dataset.shift ? Number(b.dataset.shift) : null));
 
   // The panel at the top describes the lit cell; the mouse and the arrow keys both light one.
   const info = qs('[data-guide-info]', el);
@@ -604,13 +624,54 @@ async function guideView(from = null) {
   };
   el.addEventListener('focusin', (e) => pick(e.target.closest('.slot')));
   el.addEventListener('mouseover', (e) => pick(e.target.closest('.slot')));
-  // Start on what's on now on the first channel (the row asked for when the keys paged the grid).
-  const rows = qsa('.guide-row:not(.guide-times)', el);
-  const row = rows[Math.min(tv.guideRow ?? 0, rows.length - 1)];
-  const first = row && (qs('.slot.on, .slot.live', row) || qs(tv.guideEdge === 'end' ? '.slot:last-child' : '.slot', row));
-  if (first) { pick(first); if (tv.guideRow !== undefined) first.focus(); }
+
+  // A network's other channels open under its row (+N); "Networks: each" shows every channel on its own.
+  const grid = qs('[data-guide]', el);
+  const drawFolds = () => {
+    qsa('.fold', el).forEach((b) => {
+      const open = guideOpen.has(b.dataset.fold);
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? '−' : '+' + b.title.match(/(\d+) more/)?.[1];
+      qsa(`.guide-row.member[data-group="${b.dataset.fold}"]`, el).forEach((r) => r.classList.toggle('open', open));
+    });
+  };
+  const flat = () => { try { return localStorage.getItem(NETWORKS) === 'each'; } catch { return false; } };
+  const drawFlat = () => {
+    grid?.classList.toggle('flat', flat());
+    const b = qs('[data-networks]', el);
+    if (b) b.textContent = flat() ? 'Networks: each on its own' : 'Networks: together';
+  };
+  drawFolds();
+  drawFlat();
+  el.addEventListener('click', (e) => {
+    const f = e.target.closest('.fold');
+    if (f) {
+      guideOpen.has(f.dataset.fold) ? guideOpen.delete(f.dataset.fold) : guideOpen.add(f.dataset.fold);
+      try { localStorage.setItem(GUIDE_OPEN, JSON.stringify([...guideOpen].slice(-50))); } catch {}
+      drawFolds();
+      return;
+    }
+    if (e.target.closest('[data-networks]')) {
+      try { localStorage.setItem(NETWORKS, flat() ? 'together' : 'each'); } catch {}
+      drawFlat();
+      return;
+    }
+    const a = opts.tune && e.target.closest('a[href^="#/tv/"]');
+    if (a) { e.preventDefault(); opts.tune(Number(a.getAttribute('href').slice(5))); }
+  });
+
+  // Start on what's on now on the channel being watched (else the first; the row asked for when the keys paged the grid).
+  const rows = qsa('.guide-row:not(.guide-times)', el).filter((r) => r.getClientRects().length);
+  const row = tv.guideRow !== undefined ? rows[Math.min(tv.guideRow, rows.length - 1)] : (qs('.guide-row.watching', el) || rows[0]);
+  const first = row && (qs('.slot.on, .slot.live', row) || qs(tv.guideEdge === 'end' ? '.slot:last-child' : '.slot', row) || qs('.ch-link', row));
+  if (first) {
+    pick(first);
+    if (tv.guideRow !== undefined || opts.tune || row.classList.contains('watching')) first.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'center' });
+  }
   tv.guideRow = undefined;
   tv.guideEdge = undefined;
+  return () => clearInterval(timer);
 }
 
 /** At the edge of the guide the arrow keys page it by three hours, staying on the same channel. */
@@ -618,10 +679,53 @@ function guidePage(dir) {
   const slot = document.activeElement?.closest?.('.slot');
   const b = qs(dir > 0 ? '[data-shift]:last-of-type' : '[data-shift]:first-of-type');
   if (!slot || !b || !b.dataset.shift) return false;
-  tv.guideRow = qsa('.guide-row:not(.guide-times)').indexOf(slot.closest('.guide-row'));
+  tv.guideRow = qsa('.guide-row:not(.guide-times)').filter((r) => r.getClientRects().length).indexOf(slot.closest('.guide-row'));
   tv.guideEdge = dir > 0 ? 'start' : 'end';
   b.click();
   return true;
+}
+
+// The guide in TV mode: over the channel, which keeps playing in the corner, like a cable box's. Enter on a programme
+// tunes to its channel; G, Guide, Esc, Exit or Back close it.
+const tvGuideOpen = () => !!qs('.tv.guiding');
+async function openTvGuide(from = null) {
+  const box = qs('[data-tv-guide]'), host = qs('.tv');
+  if (!box || !host) return;
+  const html = await view(guideUrl(from));
+  if (!qs('[data-tv-guide]')) return;
+  tv.guideStop?.();
+  box.replaceChildren(frag(html));
+  box.hidden = false;
+  host.classList.add('guiding');
+  const el = box.firstElementChild;
+  qs('[data-guide-channels]', el)?.remove();
+  tv.guideStop = wireGuide(el, {
+    shift: (f) => openTvGuide(f).catch(failed),
+    tune: (n) => { closeTvGuide(); if (n !== tv.number) tune(n); },
+  });
+}
+function closeTvGuide() {
+  tv.guideStop?.();
+  tv.guideStop = null;
+  const box = qs('[data-tv-guide]');
+  if (box) { box.hidden = true; box.replaceChildren(); }
+  qs('.tv')?.classList.remove('guiding');
+  document.activeElement?.blur?.();
+}
+function guideKeys(e) {
+  const k = e.key;
+  const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[k];
+  if (dir) {
+    e.preventDefault();
+    if (!spatial(dir, qs('[data-tv-guide]')) && (dir === 'left' || dir === 'right')) guidePage(dir === 'right' ? 1 : -1);
+  } else if (['g', 'G', 'Guide', 'Escape', 'Exit', 'Backspace', 'BrowserBack'].includes(k)) { e.preventDefault(); closeTvGuide(); }
+  else if (k === 'PageUp' || k === 'PageDown' || REMOTE_UP.has(k) || REMOTE_DOWN.has(k)) {
+    e.preventDefault();
+    qs('[data-guide]', qs('[data-tv-guide]'))?.scrollBy({ top: (k === 'PageUp' || REMOTE_UP.has(k) ? -1 : 1) * 400 });
+  } else if (k === '+' || k === '-') {
+    e.preventDefault();
+    qs('.fold', document.activeElement?.closest('.guide-row') ?? document)?.click();
+  } else if (k === 'm' || k === 'M') toggleMute();
 }
 
 async function tvView(number) {
@@ -672,8 +776,9 @@ async function tune(number) {
   qs('[data-tvmode]', el).onclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
   qs('[data-retro]', el).onclick = () => setRetro(!retro());
   qs('[data-retro]', el).classList.toggle('on', retro());
+  qs('[data-open-guide]', el).onclick = () => openTvGuide().catch(failed);
   const glass = qs('[data-glass]', el);
-  glass.onclick = () => { osdInfo(); wake(); };
+  glass.onclick = () => { if (tvGuideOpen()) return closeTvGuide(); osdInfo(); wake(); };
   glass.ondblclick = () => tvMode(!document.documentElement.classList.contains('tv-mode'));
   qs('[data-mute]', el).onclick = toggleMute;
   const range = qs('[data-vol-range]', el);
@@ -682,6 +787,7 @@ async function tune(number) {
   range.onchange = () => range.blur();
   range.onpointerup = () => range.blur();
   drawVolumeControl();
+  tick();
   if (retro()) tvStatic(550);
   else qs('[data-screen]', el)?.classList.add('tuned');
   runChannel(d);
@@ -1008,6 +1114,7 @@ document.addEventListener('keydown', (e) => {
   if (state.view !== 'tv' || !qs('[data-player]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !qs('[data-modal]').hidden) return;
   const d = tv.data;
   if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (tvGuideOpen()) return guideKeys(e);
   const k = e.key;
   const digit = NUMPAD[e.code] ?? (/^[0-9]$/.test(k) ? k : null);
   if (digit !== null) {
@@ -1019,7 +1126,7 @@ document.addEventListener('keydown', (e) => {
   } else if (k === 'ArrowUp' || k === 'PageUp' || REMOTE_UP.has(k)) { e.preventDefault(); tune(d.nextChannel); }
   else if (k === 'ArrowDown' || k === 'PageDown' || REMOTE_DOWN.has(k)) { e.preventDefault(); tune(d.prev); }
   else if (k === 'MediaLast' && tv.last !== null) { e.preventDefault(); tune(tv.last); }
-  else if (k === 'Guide') { e.preventDefault(); location.hash = '#/tv'; }
+  else if (k === 'Guide') { e.preventDefault(); openTvGuide().catch(failed); }
   else if (k === 'Info') { e.preventDefault(); osdInfo(); }
   else if (k === 'Exit' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
   else if (k === 'ArrowRight' || k === '+' || k === '=' || e.code === 'NumpadAdd') { e.preventDefault(); changeVolume(5); }
@@ -1030,7 +1137,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'f' || k === 'F') tvMode(!document.documentElement.classList.contains('tv-mode'));
   else if (k === 'r' || k === 'R') setRetro(!retro());
   else if (k === 'Escape' && document.documentElement.classList.contains('tv-mode')) { e.preventDefault(); tvMode(false); }
-  else if (k === 'g' || k === 'G') location.hash = '#/tv';
+  else if (k === 'g' || k === 'G') openTvGuide().catch(failed);
   else if (k === 'i' || k === 'I') osdInfo();
 });
 
@@ -1867,8 +1974,8 @@ qs('[data-assist-log]').addEventListener('click', async (e) => {
 
 const PICKABLE = 'a[href], button:not([disabled]), select, input, textarea, [tabindex="0"]';
 /** Moves focus to the nearest thing in that direction (on screen or just off it in a row); false when there is none. */
-function spatial(dir) {
-  const scope = qs('[data-modal]').hidden ? document : qs('[data-dialog]');
+function spatial(dir, within = null) {
+  const scope = within ?? (qs('[data-modal]').hidden ? document : qs('[data-dialog]'));
   const all = qsa(PICKABLE, scope).filter((x) => x.tabIndex >= 0 && !x.closest('[hidden], .assist') && x.getClientRects().length);
   const cur = document.activeElement;
   if (!all.includes(cur)) {

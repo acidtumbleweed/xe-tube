@@ -488,6 +488,19 @@ test('the live guide groups live channels by category', function () {
     same([['news', ['LIVE']]], array_map(fn($x) => [$x['slug'], array_column($x['items'], 'title')], $g['groups']), 'one group');
 });
 
+test('the guide folds a network\'s channels into one row, never different networks or mixes', function () {
+    $ch = fn(string $name, string $cat = 'news', string $kind = 'live') => ['name' => $name, 'category' => $cat, 'kind' => $kind];
+    $list = [$ch('CBS News', 'news', 'source'), $ch('Fox News'), $ch('CBS News Boston (720p)'), $ch('FOX 5 Atlanta'), $ch('CBS News 24/7 (720p)'),
+        $ch('France 24 English (1080p)'), $ch('France 24 French'), $ch('Franceinfo'), $ch('Euronews English'), $ch('Euronews [Geo-blocked]'),
+        $ch('CBS Sports HQ', 'sports'), $ch('CBS News mix', 'news', 'mix'), $ch('India News'), $ch('India Today'), $ch('Al Jazeera'), $ch('Al Arabiya')];
+    $got = array_map(fn($g) => [$g['label'], array_map(fn($i) => $list[$i]['name'], $g['members'])], XeTube\Networks::Group($list));
+    same([
+        ['CBS News', ['CBS News', 'CBS News Boston (720p)', 'CBS News 24/7 (720p)']],
+        ['France 24', ['France 24 English (1080p)', 'France 24 French']],
+        ['Euronews', ['Euronews English', 'Euronews [Geo-blocked]']],
+    ], $got, 'networks');
+});
+
 test('due sources: never read first, then the oldest', function () {
     $db = fresh();
     $s = new Sources($db);

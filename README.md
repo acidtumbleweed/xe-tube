@@ -77,6 +77,16 @@ mutes it too).
 
 - **↑ / ↓** (or Page Up / Page Down) change channel, **digits** (the number pad too) tune straight to one, **Enter**
   tunes at once, **Backspace** goes back to the last, **G** opens the guide, **I** shows what's on.
+- **The guide while you watch** (**G**, the bar's guide button, a remote's Guide key): it opens over the TV like a
+  cable box's. The channel keeps playing in the top corner, the lit programme is described beside it with the clock,
+  and the grid starts on the channel you're watching (its row lit, ▶ by its number). The arrows move, OK tunes to that
+  channel, the edges page by three hours, and **G**, Esc, Exit or Back close it. The **Guide** tab is the same grid as
+  a page, for looking ahead without watching.
+- **A network's channels share a row.** CBS News Boston, CBS News Chicago and the rest of a network's versions (its
+  regions or languages, from a playlist) sit under one row with **+N**. Pick it (or press **+**) to open them, each
+  shown by what sets it apart ("Boston"). The channel you're watching leads its network's row. **Networks: each on
+  its own** in the guide's bar lists them all separately. They're grouped by name: channels in the same category whose
+  names start with the same network name (one word only when it's a name, not "News" or a country).
 - It plays like a broadcast: no pause, no seeking and no player controls on the picture (YouTube's are hidden; a media
   key or the system's controls can't pause it either). Clicking the picture shows what's on, a double-click switches TV
   mode, and the keys always stay with the TV. On-demand (Watch) keeps its full player.
@@ -85,7 +95,8 @@ mutes it too).
   default).
 - **TV mode** (**F** or ⛶ TV mode): the channel fills the screen like a television, the bar and the mouse pointer hide
   until you move, the number and what's on show in the corner on each change, and switching channel shows a burst of
-  static. **Esc** or a double-click leaves it.
+  static. The bar becomes a cable box's banner across the bottom (the number in its box, what's on, the clock). **Esc**
+  or a double-click leaves it.
 - **Retro** (**R** or 📼 Retro): an old tube set, with scanlines, a curved dark-edged glass, a slight flicker and a
   rolling band, green on-screen digits, and a hiss under the static. It's remembered.
 - **Ads.** YouTube can play an ad, and its video stops while it does. Each slot has room for that: a few minutes per
@@ -234,6 +245,7 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `src/Catalog.php` | what the page shows: home rows, categories, Live TV, search, an item |
 | `src/Media.php` | playing files from folder sources (Range requests) |
 | `src/Tv.php` | channels, their schedules, the guide and tuning in |
+| `src/Networks.php` | which channels are one network's versions (folded into one guide row) |
 | `src/Episodes.php` | reading show names, seasons and episodes from titles and file names |
 | `src/Shows.php` | sorting a source's videos into shows, Archive items into episodes, asking TVmaze (`src/Fetch/TvMaze.php`) |
 | `src/Duration.php` | running times from text and MP4 headers |
