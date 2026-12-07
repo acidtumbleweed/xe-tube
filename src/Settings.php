@@ -64,12 +64,19 @@ final class Settings
             'tvMode' => (string)$this->db->Setting('tv_mode', 'absorb'),
             'tvmaze' => $this->TvMaze(),
             'iptv_org' => $this->IptvOrg(),
+            'libraryKey' => self::Mask((string)$this->db->Setting('library_key', '')),
         ];
+    }
+
+    /** A key for people: only its last four characters ('' = none kept). */
+    public static function Mask(string $key): string
+    {
+        return $key === '' ? '' : '••••' . substr($key, -4);
     }
 
     /**
      * $f: adult (+ confirm_age = true to turn it on the first time; remembered as `age_confirmed`), hidden_categories, refresh_hours, favorites, onboarded, tv_hours,
-     * tv_ads, tv_mode, tvmaze. Only the keys given change.
+     * tv_ads, tv_mode, tvmaze, library_key (checked with the library first; '' = forget it). Only the keys given change.
      */
     public function Save(array $f): array
     {
@@ -110,6 +117,14 @@ final class Settings
             $this->db->SetSetting('iptv_org', (bool)$f['iptv_org']);
         if (array_key_exists('tvmaze', $f))
             $this->db->SetSetting('tvmaze', (bool)$f['tvmaze']);
+        if (array_key_exists('library_key', $f))
+        {
+            // The one RapidAPI key every library source uses: tried once before it's kept; '' forgets it.
+            $key = trim((string)$f['library_key']);
+            if ($key !== '')
+                \XeTube\Fetch\Library::Try($key);
+            $this->db->SetSetting('library_key', $key);
+        }
         if (array_key_exists('onboarded', $f))
             $this->db->SetSetting('onboarded', (bool)$f['onboarded']);
         return $this->All();

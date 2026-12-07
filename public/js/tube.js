@@ -415,6 +415,12 @@ function play(it, resume, tvLook = false) {
       const quiet = youTubeTalk(f, tvLook ? keepYouTubePlaying(f) : null, (code) => playerMessage(box, ytBlocked(code), it));
       stopPlayer = () => { quiet(); unload(f); };
     }
+  } else if (p.outside) {
+    // Its source plays its videos in the web browser (the library builder's "Play its videos in my web browser"): it
+    // opens there at once, and this page says so (with Open in browser again).
+    const url = externalUrl(it) || p.page || p.url;
+    playerMessage(box, 'It\'s playing in your web browser.', it);
+    post('/api/open', { url }).then((r) => { if (!r.ok) window.open(url, '_blank', 'noopener'); }).catch((err) => toast(err.message, true));
   } else if (p.kind === 'iframe' && p.browser) {
     // Another site's player that's used by clicking into it (`play.browser`): it fills the window with nothing of ours
     // over it but a small Back / Open in browser corner (keys typed into its frame never reach this page).
@@ -1123,6 +1129,16 @@ function playAt(box, slot, offset, d) {
     return { pos: () => s.pos, playing: () => s.playing, ended: () => s.ended, seek: (t) => send('seekTo', [t, true]),
       stop: () => { stop(); save(); unload(f); } };
   }
+  if (p.outside) {
+    // Played in the web browser (its source says so): a card with the programme and Watch in browser, never opened by
+    // itself (flipping past it mustn't open tabs).
+    const m = tpl('player-msg', { text: `${slot.title}: this channel's videos play in your web browser.` });
+    const b = qs('[data-open]', m);
+    b.dataset.open = externalUrl({ play: p }) || p.url;
+    b.textContent = 'Watch in browser ↗';
+    box.replaceChildren(m);
+    return { pos: () => null, playing: () => false, ended: () => false, seek: () => {}, stop: () => {} };
+  }
   if (p.kind === 'iframe' && p.browser) {
     // The exception to the TV's glass: a player that starts with a click into its own frame gets the clicks.
     const screen = box.closest('.tv-screen');
@@ -1641,6 +1657,7 @@ async function sourcesView() {
     qs('[data-input-label]', form).textContent = o.dataset.input;
     qs('[data-about]', form).textContent = o.dataset.about;
     qsa('[data-only]', form).forEach((x) => { x.hidden = !x.dataset.only.split(' ').includes(o.value); });
+    qsa('[data-not]', form).forEach((x) => { x.hidden = x.dataset.not.split(' ').includes(o.value); });
     qs('[data-pick]', form).hidden = !(o.value === 'folder' && form.dataset.canPick === 'true');
   };
   form.kind.onchange = kindInfo;
@@ -1862,9 +1879,158 @@ async function settingsView() {
     if (await save({ tvmaze: on }, on ? 'Show pages ask TVmaze.' : 'Show pages list only what your sources have.')) settingsView();
   };
   moveBox(el);
+  const lib = qs('[data-lib-settings]', el);
+  if (lib) libraryKeyForm(lib, () => settingsView());
   qs('[data-forget]', el).onclick = async () => {
     if (!await confirmBox('Forget your history?', 'Continue watching, likes, dislikes and hidden videos are cleared. This can\'t be undone.', 'Forget')) return;
     try { await post('/api/forget'); toast('Forgotten.'); } catch (err) { toast(err.message, true); }
+  };
+}
+
+/**
+ * The RapidAPI key form (Settings → Video library, and the library builder before there's a key): tried by the server
+ * before it's kept. `after` redraws the page.
+ */
+function libraryKeyForm(el, after) {
+  const form = qs('[data-lib-key]', el);
+  const msg = qs('[data-lib-key-msg]', el);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const key = form.key.value.trim();
+    if (!key) return;
+    msg.className = 'small muted';
+    msg.replaceChildren(tpl('updating', { text: 'Trying it…' }));
+    try {
+      await post('/api/settings', { library_key: key });
+      toast('Your RapidAPI key is kept.');
+      after();
+    } catch (err) { msg.className = 'small bad-text'; msg.textContent = err.message; }
+  };
+  const forget = qs('[data-lib-key-forget]', el);
+  if (forget) forget.onclick = async () => {
+    if (!await confirmBox('Forget the RapidAPI key?', 'Library sources stop being read until you give a key again.', 'Forget')) return;
+    try { await post('/api/settings', { library_key: '' }); toast('Forgotten.'); after(); } catch (err) { toast(err.message, true); }
+  };
+}
+
+/**
+ * The library builder (#/library = a new library source, #/library/<id> = change one): the library's categories as
+ * chips (with a filter), finders that ask the library for tags, performers and studios as you type (a pause first:
+ * every call counts against the person's plan), the other filters, a preview, and Add / Save.
+ */
+async function libraryView(id) {
+  const el = await draw('/view/library' + (id ? '/' + id : ''));
+  if (!el) return;
+  if (!qs('[data-lib-form]', el)) { libraryKeyForm(el, () => libraryView(id)); return; }
+  const form = qs('[data-lib-form]', el);
+  const f0 = JSON.parse(el.dataset.fields || '{}');
+  const picks = { tags: new Set(f0.tags || []), performers: new Set(f0.performers || []), studios: new Set(f0.studios || []) };
+  const cats = qs('[data-cats]', el);
+  const countCats = () => {
+    const n = qsa('.chip.on', cats).length;
+    qs('[data-cat-count]', el).textContent = n ? plural(n, 'picked', 'picked') : '';
+  };
+  countCats();
+  cats.onclick = (e) => {
+    const b = e.target.closest('[data-slug]');
+    if (!b) return;
+    if (!b.classList.contains('on') && qsa('.chip.on', cats).length >= 10) { toast('Pick at most 10 categories.', true); return; }
+    b.classList.toggle('on');
+    countCats();
+  };
+  qs('[data-cat-filter]', el).oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    qsa('[data-slug]', cats).forEach((b) => { b.hidden = q !== '' && !b.dataset.name.toLowerCase().includes(q) && !b.dataset.slug.includes(q); });
+  };
+  for (const box of qsa('[data-finder]', el)) {
+    const kind = box.dataset.finder;
+    const input = qs('[data-find]', box);
+    const found = qs('[data-found]', box);
+    const picked = qs('[data-picked]', box);
+    let timer = 0;
+    let seq = 0;
+    const pick = (slug, name) => {
+      if (picks[kind].has(slug)) return;
+      if (picks[kind].size >= 10) { toast('Pick at most 10.', true); return; }
+      picks[kind].add(slug);
+      const c = tpl('lib-chip', { name: name + ' ✕' });
+      c.classList.add('on');
+      c.dataset.slug = slug;
+      c.title = 'Take it off';
+      picked.append(c);
+    };
+    picked.onclick = (e) => {
+      const b = e.target.closest('[data-slug]');
+      if (!b) return;
+      picks[kind].delete(b.dataset.slug);
+      b.remove();
+    };
+    found.onclick = (e) => {
+      const b = e.target.closest('[data-slug]');
+      if (b) pick(b.dataset.slug, b.dataset.name);
+    };
+    input.oninput = () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (q.length < 2) { found.replaceChildren(); return; }
+      timer = setTimeout(async () => {
+        const mine = ++seq;
+        try {
+          const r = await post('/api/library/list', { kind, q });
+          if (mine !== seq) return;
+          found.replaceChildren(...r.items.map((x) => {
+            const c = tpl('lib-chip', { name: x.name, count: x.count ? x.count.toLocaleString() : '' });
+            c.dataset.slug = x.slug;
+            c.dataset.name = x.name;
+            return c;
+          }));
+          if (!r.items.length) found.replaceChildren(tpl('lib-chip', { name: 'Nothing by that name' }));
+        } catch (err) { if (mine === seq) toast(err.message, true); }
+      }, 450);
+    };
+  }
+  const options = () => {
+    const d = Object.fromEntries(new FormData(form));
+    return {
+      query: d.query || '', orientation: d.orientation || '', content_type: d.content_type || '', sort: d.sort || 'newest',
+      min_minutes: Number(d.min_minutes) || 0, max_minutes: Number(d.max_minutes) || 0, outside: !!d.outside,
+      categories: qsa('.chip.on', cats).map((b) => b.dataset.slug),
+      tags: [...picks.tags], performers: [...picks.performers], studios: [...picks.studios],
+    };
+  };
+  const msg = qs('[data-lib-msg]', el);
+  const busy = (text) => { msg.className = 'small muted'; msg.replaceChildren(tpl('updating', { text })); };
+  const bad = (err) => { msg.className = 'small bad-text'; msg.textContent = err.message; };
+  const results = qs('[data-lib-results]', el);
+  qs('[data-lib-preview]', el).onclick = async () => {
+    busy('Asking the library…');
+    try {
+      const r = await post('/api/library/preview', { options: options() });
+      msg.className = 'small muted';
+      msg.textContent = r.items.length ? (r.total ? `About ${r.total.toLocaleString()} videos match. The first few:` : 'The first few it finds:') : 'Nothing matches all of that: take something off.';
+      results.hidden = !r.items.length;
+      results.replaceChildren(...r.items.map((x) => {
+        const t = tpl('lib-hit', { title: x.title, duration: x.duration });
+        const img = qs('[data-img]', t);
+        if (/^https:\/\//.test(x.thumb)) img.src = x.thumb; else img.remove();
+        return t;
+      }));
+    } catch (err) { bad(err); }
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    busy('Reading it…');
+    const d = Object.fromEntries(new FormData(form));
+    try {
+      const r = id
+        ? await post(`/api/library/${id}`, { options: options(), name: d.name || '' })
+        : await post('/api/library/add', { options: options(), name: d.name || '', category: d.category || '', channel: !!d.channel });
+      if (r.source.error) toast(`Saved ${r.source.name}, but: ${r.source.error}`, true);
+      else toast(`${id ? 'Saved' : 'Added'} ${r.source.name}: ${plural(r.source.items, 'video', 'videos')}.`);
+      location.hash = '#/s/' + r.source.id;
+    } catch (err) { bad(err); btn.disabled = false; }
   };
 }
 
@@ -2265,6 +2431,7 @@ async function route() {
     else if (page === 'search') await searchView(decodeURIComponent(arg));
     else if (page === 'sources') await sourcesView();
     else if (page === 'youtube') await youtubeView(decodeURIComponent(arg));
+    else if (page === 'library') await libraryView(Number(arg) || 0);
     else if (page === 'settings') await settingsView();
     else main.replaceChildren(tpl('no-page'));
   } catch (err) {

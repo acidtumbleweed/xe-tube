@@ -39,6 +39,13 @@
         <div class="switch-row"><div class="grow">Show adult content<div class="small muted">Off: sources marked 18+ and anything they or a playlist mark as adult stay hidden everywhere, and there's no Adult category. xe-tube's own lineup has none; it only comes from sources you add. Once you've turned it on here, the <b>18+</b> button in the top bar shows and hides it in one click.</div></div>
             <if cond="{s[adult]}"><button type="button" class="btn on" data-adult>On</button><else /><button type="button" class="btn" data-adult>Off</button></if></div>
     </section>
+    <if cond="{s[adult]}">
+    <section class="panel" data-lib-settings>
+        <h2>Video library</h2>
+        <div class="switch-row"><div class="grow">RapidAPI key<div class="small muted">One key for every library source (Sources → Add a source → Video library). It's tried before it's kept, and stays on this computer.<if cond="{s[libraryKey]}"> Kept: {s[libraryKey]}.</if></div></div></div>
+        <form class="input-row" data-lib-key><input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="RapidAPI key" aria-label="RapidAPI key"><button type="submit" class="btn">Save</button><if cond="{s[libraryKey]}"><button type="button" class="btn danger" data-lib-key-forget>Forget it</button></if><span class="small" data-lib-key-msg></span></form>
+    </section>
+    </if>
     <section class="panel" data-move>
         <h2>Move to another computer</h2>
         <p class="muted small">Everything xe-tube knows (settings, sources, channels and your picks, what you watched, liked and hid) goes into the encrypted vault on your drive, the one all your xe apps share. xe-agent keeps the vault: it asks for the vault's password in its own window, so xe-tube never sees it. On the other computer, plug the drive in and load it there.</p>

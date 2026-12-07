@@ -208,7 +208,7 @@ Sources → Add a source. Anything you have the right to watch:
 | PeerTube | a site's address or a channel's (`…/c/name`), plus an optional search | that site's or channel's videos |
 | Video feed | an RSS or Atom feed with video enclosures | its episodes |
 | Folder | a folder on this computer | your video files, the folder names helping to sort them |
-| Video library (18+) | search words, or `tag:…`, `category:…`, `performer:…`, `studio:…` (slugs, several with commas), or `*`; plus your RapidAPI key | an adult catalogue's videos in its own embedded player; only offered while adult content is on |
+| Video library (18+) | built on its own page (Sources → Video library → Build it): the library's categories, tags, performers and studios, words, orientation, kind, length and order | an adult catalogue's videos in its own embedded player, a TV channel of its own; only offered while adult content is on |
 
 Pick a category for the whole source, or leave **Sort each video** and xe-tube places each one by its genre labels,
 title and tags.
@@ -219,8 +219,14 @@ you're 18 or older. xe-tube's own lineup has none. After that first time, the **
 hides it in one click (a red ring = shown), without asking again.
 
 The **video library** kind is an adult catalogue reached through RapidAPI: sign up there, subscribe to the library's plan
-(a free one exists) and paste your RapidAPI key when you add it (later library sources reuse it). The key is sent only
-as a header to that API, never shown on a page, and travels with a backup only inside the drive vault. Its player
+(a free one exists) and give your RapidAPI key once, in Settings → Video library (or on the builder the first time). The
+key is sent only as a header to that API, never shown on a page (Settings shows its last four characters), and travels
+with a backup only inside the drive vault. A library source is made on the **builder** page: the library's own
+categories (with their counts, a find box, up to 10), finders for tags, performers and studios that ask the library as
+you type, words, orientation, kind (studio scenes or amateur), shortest and longest length and order; **Show what it
+finds** previews the first matches, **Add it** reads it and gives it a TV channel. ✎ on its row in Sources opens it
+again to change. Tick **Play its videos in my web browser** for a player that won't play inside xe-tube: picking one
+opens it in your browser, and on the TV its channel shows a **Watch in browser** card. Its player
 (another site's) starts with a click into it: its videos fill the whole window, with only a small Back / Open in
 browser corner, and on the TV a click on the picture reaches it. The window lets such players keep their own cookies
 (`window.thirdPartyCookies` in phpxe-desktop.json, phpxe-desktop 0.5.4 or later): without them it stops with a network

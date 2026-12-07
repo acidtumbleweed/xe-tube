@@ -27,7 +27,7 @@ final class Backup
     public const TABLES = ['sources', 'shows', 'items', 'marks', 'channels', 'aired', 'settings'];
     /** Made on each computer: emptied on import. */
     public const REMADE = ['schedule', 'epg', 'epg_reads'];
-    public const SKIP_SETTINGS = ['yt_searches', Tv::CHECK_PAUSE];
+    public const SKIP_SETTINGS = ['yt_searches', Tv::CHECK_PAUSE, 'library_lists'];
 
     private ?object $agent = null;
     private bool $tried = false;

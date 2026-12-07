@@ -31,8 +31,8 @@ final class Sources
             'A video podcast or any feed with video enclosures.'],
         'folder' => ['Folder on this computer', 'Folder path (~/Videos)',
             'Your own video files, and the folders inside (their names help sort them).'],
-        'library' => ['Video library (18+, RapidAPI)', 'What to show: search words, or tag:…, category:…, performer:…, studio:…, or * for the newest',
-            'An adult video catalogue with its own embedded player, through RapidAPI: give your RapidAPI key (subscribe to the library\'s plan there first; there\'s a free one). Always adult: only offered while adult content is on.'],
+        'library' => ['Video library (18+, RapidAPI)', 'What to show',
+            'An adult video catalogue with its own embedded player, through RapidAPI. Build a source from its categories, tags, performers and studios; your RapidAPI key is kept once, in Settings. Always adult: only offered while adult content is on.'],
     ];
 
     /** Kinds offered only while adult content is on (everything they list is adult). */
@@ -249,13 +249,15 @@ final class Sources
     /**
      * A new source from what the person typed. $o: name (else the source's own), category ('' = sort each item),
      * adult, live (YouTube), sort (Archive: popular | newest; library: newest | popular | longest), search (PeerTube),
-     * key (library: a RapidAPI key; empty = the one another library source has). Reads it once to check it works.
+     * key (library: a RapidAPI key, kept as the one for every library source; empty = the one kept), options (library:
+     * the builder's fields, `Library::Options`; then $input may be empty). Reads it once to check it works.
      */
     public function Add(string $kind, string $input, array $o = []): array
     {
         if (!isset(self::KINDS[$kind]))
             throw new SourceError('There\'s no such kind of source.');
-        if (trim($input) === '')
+        $built = $kind === 'library' && is_array($o['options'] ?? null);
+        if (trim($input) === '' && !$built)
             throw new SourceError('Say where to read it from.');
         if (in_array($kind, self::ADULT_KINDS, true) && !(bool)$this->db->Setting('adult', false))
             throw new SourceError('That kind of source is adult only: turn adult content on in Settings first.');
@@ -267,8 +269,10 @@ final class Sources
             'peertube' => PeerTube::Resolve($input, (string)($o['search'] ?? '')),
             'rss' => Rss::Resolve($input),
             'folder' => Folder::Resolve($input),
-            'library' => Library::Resolve($input, trim((string)($o['key'] ?? '')) ?: $this->LibraryKey(), (string)($o['sort'] ?? 'newest')),
+            'library' => $built ? Library::Options($o['options'], $this->KeyFrom($o)) : Library::Resolve($input, $this->KeyFrom($o), (string)($o['sort'] ?? 'newest')),
         };
+        if ($kind === 'library' && trim((string)($o['key'] ?? '')) !== '')
+            $this->db->SetSetting('library_key', Library::Key((string)$o['key']));
         $config = $r['config'];
         if ($kind === 'youtube' && !empty($o['live']) && isset($config['channel']))
             $config['live'] = true;
@@ -323,18 +327,76 @@ final class Sources
     }
 
     /** A source's whole config (the view leaves secrets such as a library key out). */
-    private function Config(int $id): array
+    public function Config(int $id): array
     {
         return json_decode((string)$this->db->Value('SELECT config FROM sources WHERE id = ?', [$id]), true) ?: [];
     }
 
-    /** The RapidAPI key a library source already has (so the next one needn't ask again), or ''. */
-    private function LibraryKey(): string
+    /** The person's one RapidAPI key for library sources (setting `library_key`, Settings → Video library), or ''. */
+    public function LibraryKey(): string
     {
-        foreach ($this->db->All("SELECT config FROM sources WHERE kind = 'library' ORDER BY id DESC") as $s)
-            if (($key = (string)((json_decode($s['config'], true) ?: [])['key'] ?? '')) !== '')
-                return $key;
-        return '';
+        return (string)$this->db->Setting('library_key', '');
+    }
+
+    /** How long the library's unnarrowed lists are kept (they change slowly; the free plan's calls are few). */
+    public const LIST_KEEP = 86400;
+
+    /**
+     * One of the library's lists for the builder (`Library::LISTS`): narrowed by words = asked now; without words =
+     * kept for `LIST_KEEP` in setting `library_lists` (categories whole, up to 5 pages; the others their first page).
+     * @return list<array{slug: string, name: string, count: int}>
+     */
+    public function LibraryList(string $kind, string $q = ''): array
+    {
+        if (!(bool)$this->db->Setting('adult', false))
+            throw new SourceError('The library is adult only: turn adult content on first.');
+        $key = $this->LibraryKey();
+        if (trim($q) !== '')
+            return Library::List($key, $kind, $q, 1, 30);
+        $kept = (array)$this->db->Setting('library_lists', []);
+        if (isset($kept[$kind]['at'], $kept[$kind]['items']) && time() - (int)$kept[$kind]['at'] < self::LIST_KEEP)
+            return $kept[$kind]['items'];
+        $items = [];
+        for ($page = 1; $page <= ($kind === 'categories' ? 5 : 1); $page++)
+        {
+            $got = Library::List($key, $kind, '', $page, 100);
+            $items = [...$items, ...$got];
+            if (count($got) < 100)
+                break;
+        }
+        $kept[$kind] = ['at' => time(), 'items' => $items];
+        $this->db->SetSetting('library_lists', $kept);
+        return $items;
+    }
+
+    /** The key a request brings, else the one kept. */
+    private function KeyFrom(array $o): string
+    {
+        return trim((string)($o['key'] ?? '')) ?: $this->LibraryKey();
+    }
+
+    /**
+     * Changes a library source to the builder's fields ($o, `Library::Options`; name optional): read once to check,
+     * then read again. Whether its videos play in the web browser follows at once, also for those already stored.
+     */
+    public function UpdateLibrary(int $id, array $o, string $name = ''): array
+    {
+        $s = $this->Get($id) ?? throw new SourceError('There\'s no such source.');
+        if ($s['kind'] !== 'library')
+            throw new SourceError('That isn\'t a library source.');
+        $r = Library::Options($o, $this->LibraryKey());
+        $name = mb_substr(trim($name), 0, 120);
+        $this->db->Exec('UPDATE sources SET config = ?, name = ? WHERE id = ?', [json_encode($r['config'], JSON_UNESCAPED_SLASHES), $name !== '' ? $name : $s['name'], $id]);
+        $this->Outside($id, !empty($r['config']['outside']));
+        return $this->Refresh($id);
+    }
+
+    /** Marks a library source's stored videos as played in the web browser (`play.outside`), or not. */
+    private function Outside(int $id, bool $on): void
+    {
+        $this->db->Exec($on
+            ? "UPDATE items SET play = json_set(play, '$.outside', json('true')) WHERE source_id = ? AND json_extract(play, '$.kind') = 'iframe'"
+            : "UPDATE items SET play = json_remove(play, '$.outside') WHERE source_id = ?", [$id]);
     }
 
     private function Insert(string $kind, string $name, array $config, string $category, bool $adult, ?string $builtin): int
@@ -345,7 +407,7 @@ final class Sources
 
     private static function Same(array $a, array $b): bool
     {
-        unset($a['live'], $b['live'], $a['sort'], $b['sort'], $a['key'], $b['key']);
+        unset($a['live'], $b['live'], $a['sort'], $b['sort'], $a['key'], $b['key'], $a['outside'], $b['outside']);
         ksort($a);
         ksort($b);
         return $a == $b;
@@ -369,7 +431,7 @@ final class Sources
                 'peertube' => PeerTube::Fetch($s['config']),
                 'rss' => Rss::Fetch($s['config']),
                 'folder' => Folder::Fetch($s['config']),
-                'library' => Library::Fetch($this->Config($id)),
+                'library' => Library::Fetch(['key' => $this->LibraryKey()] + $this->Config($id)),
             };
             $this->Store($s, $r['items']);
             if ($s['kind'] === 'm3u')
@@ -540,6 +602,25 @@ final class Sources
             return;
         $this->db->Exec("UPDATE sources SET refreshed_at = NULL WHERE kind = 'm3u'");
         $this->db->SetSetting('playlists_version', self::PLAYLISTS_VERSION);
+    }
+
+    /**
+     * On every start: a RapidAPI key kept in a library source's config (before there was one in Settings) becomes the
+     * setting `library_key`, and leaves every config.
+     */
+    public function KeyToSettings(): void
+    {
+        $rows = $this->db->All("SELECT id, config FROM sources WHERE kind = 'library' ORDER BY id DESC");
+        foreach ($rows as $s)
+        {
+            $c = json_decode($s['config'], true) ?: [];
+            if (!isset($c['key']))
+                continue;
+            if ($this->LibraryKey() === '' && preg_match(Library::KEY_PATTERN, (string)$c['key']))
+                $this->db->SetSetting('library_key', (string)$c['key']);
+            unset($c['key']);
+            $this->db->Exec('UPDATE sources SET config = ? WHERE id = ?', [json_encode($c, JSON_UNESCAPED_SLASHES), $s['id']]);
+        }
     }
 
     /**

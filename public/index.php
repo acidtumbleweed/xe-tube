@@ -15,6 +15,8 @@
  *        /api/sources/{id} {name?, category?, adult?, enabled?, live?}, /api/sources/{id}/remove,
  *        /api/sources/{id}/refresh, /api/sources/restore, /api/sources/start-over, /api/sources/iptv-org {kind: category|country, code}, /api/sources/more/{key}, /api/marks/{id} {action}, /api/progress/{id} {position, length}, /api/items/{id}/unplayable,
  *        /api/youtube/subscribe {channel, name, category, tv: own|pool:<id>|new:<name>|off}, /api/youtube/place {source, tv},
+ *        /api/library/list {kind, q?}, /api/library/preview {options}, /api/library/add {options, name?, category?, channel?},
+ *        /api/library/{id} {options, name?} (the library builder: `Library::Options` fields),
  *        /api/settings {…}, /api/forget, /api/pick-folder, /api/open {url}
  *   GET  /api/tv?from=&hours= (the guide), /api/tv/{number} (tuning in), /api/tv/channels
  *   POST /api/tv/channels/arrange {by: category|kind|name}, /api/tv/channels/live {items: [item ids]} (playlist streams as channels), /api/tv/live/check {items} (does each stream play from here: id => online|blocked|offline), /api/tv/live/guide {item, on} (a playlist stream's guide box), /api/tv/channels/add {name, number?, sources, categories, words, order}, /api/tv/channels/{id} {name?, number?,
@@ -75,6 +77,7 @@ $sources->InstallLineup();
 $sources->SortAgain();
 $sources->ReadPlaylistsAgain();
 $sources->MarkClickIn();
+$sources->KeyToSettings();
 $shows = new Shows($db);
 $shows->EnsureTagged();
 $catalog = fn() => new Catalog($db, $taste, $settings->Adult(), $settings->HiddenCategories());
@@ -230,6 +233,23 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
                 json_out(['added' => $sources->RestoreLineup()]);
             case $path === '/api/sources/start-over':
                 json_out(['added' => $sources->StartOver()]);
+            case $path === '/api/library/list':
+                json_out(['items' => $sources->LibraryList((string)($b['kind'] ?? ''), (string)($b['q'] ?? ''))]);
+            case $path === '/api/library/preview':
+                if (!$settings->Adult())
+                    throw new SourceError('The library is adult only: turn adult content on first.');
+                $found = \XeTube\Fetch\Library::Preview((array)($b['options'] ?? []), $sources->LibraryKey());
+                json_out(['total' => $found['total'], 'items' => array_map(fn($it) => ['title' => $it['title'], 'thumb' => $it['thumb'],
+                    'duration' => $it['duration'] ? \XeTube\Views::Clock($it['duration']) : ''], $found['items'])]);
+            case $path === '/api/library/add':
+                // A library source from the builder, with its own TV channel unless asked not to.
+                $s = $sources->Add('library', '', ['options' => (array)($b['options'] ?? []), 'name' => (string)($b['name'] ?? ''), 'category' => (string)($b['category'] ?? '')]);
+                session_write_close();
+                $s = $sources->Refresh($s['id']);
+                json_out(['source' => $s, 'placed' => $tv()->Place($s['id'], empty($b['channel']) ? 'off' : 'own')]);
+            case ($id = $route('~^/api/library/(\d+)$~')) !== null:
+                session_write_close();
+                json_out(['source' => $sources->UpdateLibrary((int)$id, (array)($b['options'] ?? []), (string)($b['name'] ?? ''))]);
             case ($id = $route('~^/api/sources/(\d+)$~')) !== null:
                 json_out(['source' => $sources->Update((int)$id, array_intersect_key($b, array_flip(['name', 'category', 'adult', 'enabled', 'live'])))]);
             case ($id = $route('~^/api/sources/(\d+)/remove$~')) !== null:

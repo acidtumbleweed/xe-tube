@@ -19,9 +19,18 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   name}` (item shape in `Sources::Store`), a `KINDS` entry, both `match`es in `Sources`, `Address`, and a test with
   fixtures through `Http::$transport`. Every request goes through `Http::Get`/`Answer` (http(s) only, size cap, proxy env;
   `$extra` headers = a key, and such a request never follows a redirect). **Adult-only kinds** (`Sources::ADULT_KINDS`:
-  `library` = `Fetch\Library`, an 18+ catalogue on RapidAPI, the person's key in config `key`) are left out of the add
-  form by `Sources::Kinds($adult)`, refused by `Add` while adult is off and always adult. Secrets in a config never
-  reach a page: `View` drops `key`, code that needs it reads `Sources::Config($id)`. **Click-in players**
+  `library` = `Fetch\Library`, an 18+ catalogue on RapidAPI) are left out of the add form by `Sources::Kinds($adult)`,
+  refused by `Add` while adult is off and always adult. **The library's key** is the one setting `library_key`
+  (Settings → Video library, tried before it's kept, shown only as `Settings::Mask`; `Sources::LibraryKey`, handed to
+  `Library` as config `key` at call time; `KeyToSettings` moves keys older configs held, at start); never in a source's
+  config. **The builder** (#/library[/id], `Views::LibraryPage`, view library, tube.js `libraryView`): `Library::Config`
+  = its fields → a config (lists of slugs ≤ `MAX_PICKS`, orientation, content_type, minutes → seconds, sort, outside),
+  `Fields` = back; the library's lists through `Sources::LibraryList` (unnarrowed ones kept `LIST_KEEP` in setting
+  `library_lists`, left out of backups; finders ask with words after a pause: every call counts on the person's plan);
+  POST /api/library/list|preview|add|{id}. Config `outside` = its videos play in the web browser (`play.outside`, set
+  on stored items at once by `UpdateLibrary`): the watch page opens them there, the TV shows a Watch in browser card
+  (never opens by itself). Secrets in a config never reach a page: `View` drops `key`, code that needs a config reads
+  `Sources::Config($id)`. **Click-in players**
   (`play.browser`: another site's player that starts with a click into its own frame): the watch page gives it the
   whole window (`html.frame-full`, only the `frame-bar` corner: Back, Open in browser; keys typed into its frame never
   reach the page); the TV's one exception to its glass is `.tv-screen.touch` for them (clicks go into the player); the manifest's `window.thirdPartyCookies` (phpxe-desktop ≥ 0.5.4) lets their frames keep

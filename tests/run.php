@@ -393,6 +393,69 @@ test('library (18+): adult only, key sent only as a header and never shown, vide
     }
 });
 
+test('library builder: one key in Settings, lists, structured search, preview, play in the web browser', function () use (&$web) {
+    $db = fresh();
+    $s = new Sources($db);
+    $db->SetSetting('adult', true);
+    $key = str_repeat('k', 30);
+    // A key kept in an older source's config moves to Settings and leaves the config.
+    $db->Exec("INSERT INTO sources (kind, name, config, category, adult, created_at) VALUES ('library', 'Old', ?, 'adult', 1, 0)", [json_encode(['key' => $key, 'tags' => 'beach'])]);
+    $s->KeyToSettings();
+    same($key, $s->LibraryKey(), 'the key is the setting now');
+    same(['tags' => 'beach'], $s->Config((int)$db->Value('SELECT id FROM sources')), 'no key left in the config');
+    same('••••kkkk', (new Settings($db, new Taste($db)))->All()['libraryKey'], 'Settings shows only its end');
+    $base = 'https://' . Library::HOST . '/';
+    $video = ['id' => 9, 'title' => 'Ocean', 'duration' => 900, 'thumbnail' => 'https://img.example/9.jpg', 'embed' => ['url' => 'https://player.example/e/9'], 'url' => 'https://site.example/v/9'];
+    $web = [
+        $base . 'categories?' => json_encode(['results' => [['name' => 'Outdoor', 'slug' => 'outdoor', 'count' => 1200], ['name' => 'No slug'], 'bare-slug']]),
+        $base . 'tags?' => json_encode(['data' => [['title' => 'Sunset', 'slug' => 'sunset', 'video_count' => 40]]]),
+        $base . 'search?' => json_encode(['results' => [$video], 'total' => 321]),
+    ];
+    $seen = [];
+    $real = Http::$transport;
+    Http::$transport = function (string $url, array $headers) use ($real, &$seen) { $seen[] = $url; return $real($url, $headers); };
+    try
+    {
+        same([['slug' => 'outdoor', 'name' => 'Outdoor', 'count' => 1200], ['slug' => 'bare-slug', 'name' => 'bare slug', 'count' => 0]],
+            $s->LibraryList('categories'), 'categories read loosely, entries without a slug left out');
+        $calls = count($seen);
+        $s->LibraryList('categories');
+        same($calls, count($seen), 'the whole list is kept for a day');
+        same([['slug' => 'sunset', 'name' => 'Sunset', 'count' => 40]], $s->LibraryList('tags', 'sun'), 'a finder asks with the words');
+        ok(str_contains(end($seen), 'query=sun'), 'words sent as query');
+        $o = ['query' => ' ocean ', 'categories' => ['outdoor', 'Bad Slug!'], 'tags' => ['sunset'], 'orientation' => 'straight', 'content_type' => 'amateur',
+            'min_minutes' => 10, 'max_minutes' => 40, 'sort' => 'longest', 'outside' => true];
+        same(['query' => 'ocean', 'categories' => 'outdoor', 'tags' => 'sunset', 'orientation' => 'straight', 'content_type' => 'amateur',
+            'min_duration' => 600, 'max_duration' => 2400, 'sort' => 'longest', 'outside' => true], Library::Config($o), 'the builder\'s fields as a config');
+        same($o['tags'], Library::Fields(Library::Config($o))['tags'], 'and back');
+        $refused = '';
+        try { Library::Config(['min_minutes' => 50, 'max_minutes' => 10]); } catch (SourceError $e) { $refused = $e->getMessage(); }
+        ok($refused !== '', 'shortest longer than longest refused');
+        $p = Library::Preview($o, $key);
+        same([321, 'Ocean'], [$p['total'], $p['items'][0]['title']], 'preview: how many and the first ones');
+        $seen = [];
+        $src = $s->Add('library', '', ['options' => $o]);
+        $url = $seen[0];
+        foreach (['query=ocean', 'categories=outdoor', 'tags=sunset', 'orientation=straight', 'content_type=amateur', 'min_duration=600', 'max_duration=2400', 'sort=longest'] as $part)
+            ok(str_contains($url, $part), "search carries $part");
+        ok(!array_key_exists('key', $s->Config($src['id'])), 'a new source keeps no key of its own');
+        $s->Refresh($src['id']);
+        $play = json_decode($db->Value('SELECT play FROM items WHERE source_id = ?', [$src['id']]), true);
+        same(true, $play['outside'] ?? null, 'its videos play in the web browser');
+        $s->UpdateLibrary($src['id'], ['categories' => ['outdoor']], 'Outdoors');
+        $play = json_decode($db->Value('SELECT play FROM items WHERE source_id = ?', [$src['id']]), true);
+        same([null, 'Outdoors', ['categories' => 'outdoor']], [$play['outside'] ?? null, $s->Get($src['id'])['name'], $s->Config($src['id'])], 'changed: back in a frame, renamed, new search');
+        $db->SetSetting('library_key', '');
+        $refused = '';
+        try { $s->Add('library', '', ['options' => ['tags' => ['x1']]]); } catch (SourceError $e) { $refused = $e->getMessage(); }
+        ok(str_contains($refused, 'Settings'), 'no key: says where to give it');
+    }
+    finally
+    {
+        Http::$transport = $real;
+    }
+});
+
 test('folder: video files, titles cleaned, folder names sort them', function () use ($tmp) {
     $dir = "$tmp/videos";
     @mkdir("$dir/Cooking", 0700, true);

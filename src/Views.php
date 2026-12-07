@@ -2,6 +2,8 @@
 
 namespace XeTube;
 
+use XeTube\Fetch\Library;
+
 use XeTube\Fetch\YouTube;
 
 use Acidtumbleweed\Phpxe\Assembly\AssemblyLoader;
@@ -55,6 +57,7 @@ final class Views
             'live-pick' => $this->Render('view/live-pick', $this->LivePick()),
             'channel-form' => $this->Render('view/channel-form', $this->ChannelForm($arg === '' ? null : (int)$arg)),
             'sources' => $this->Render('view/sources', $this->SourcesPage()),
+            'library' => $this->Render('view/library', $this->LibraryPage($arg === '' ? null : (int)$arg)),
             'youtube' => $this->Render('view/youtube', $this->YouTubePage(trim((string)($q['q'] ?? '')))),
             'source-row' => $this->Render('view/source-row', ['s' => $this->SourceRow($this->sources->Get((int)$arg) ?? throw new SourceError('There\'s no such source.'), $this->SourceCategories())]),
             'settings' => $this->Render('view/settings', $this->SettingsPage()),
@@ -942,9 +945,55 @@ final class Views
         ];
     }
 
+    /**
+     * The library builder (a new library source, or the one $id): the library's own categories as chips, finders for
+     * tags, performers and studios, the other filters, a preview, and whether its videos play in the web browser.
+     */
+    private function LibraryPage(?int $id): array
+    {
+        if (!$this->settings->Adult())
+            throw new SourceError('The library is adult only: turn adult content on in Settings first.');
+        $s = $id === null ? null : ($this->sources->Get($id) ?? throw new SourceError('There\'s no such source.'));
+        if ($s !== null && $s['kind'] !== 'library')
+            throw new SourceError('That isn\'t a library source.');
+        $f = Library::Fields($s === null ? [] : $this->sources->Config($id));
+        $hasKey = $this->sources->LibraryKey() !== '';
+        $cats = [];
+        $error = '';
+        if ($hasKey)
+            try { $cats = $this->sources->LibraryList('categories'); }
+            catch (SourceError $e) { $error = $e->getMessage(); }
+        $names = array_column($cats, 'name', 'slug');
+        $opt = fn(array $values, array $labels, string $now) => array_map(fn($v, $l) => ['value' => $v, 'label' => $l, 'selected' => $v === $now], $values, $labels);
+        $picked = [];
+        foreach (['tags', 'performers', 'studios'] as $list)
+            $picked[$list] = array_map(fn($slug) => ['slug' => $slug, 'name' => str_replace('-', ' ', $slug)], $f[$list]);
+        return [
+            'id' => $id ?? 0,
+            'editing' => $s !== null,
+            'name' => $s['name'] ?? '',
+            'hasKey' => $hasKey,
+            'keyMask' => \XeTube\Settings::Mask($this->sources->LibraryKey()),
+            'error' => $error,
+            'f' => ['min_minutes' => $f['min_minutes'] ?: '', 'max_minutes' => $f['max_minutes'] ?: ''] + $f,
+            'fields' => json_encode($f, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'categories' => array_map(fn($c) => $c + ['on' => in_array($c['slug'], $f['categories'], true),
+                'countText' => $c['count'] > 0 ? number_format($c['count']) : ''], $cats),
+            // Picked categories the list didn't show (a narrower list, or renamed) stay pickable.
+            'extraCats' => array_map(fn($slug) => ['slug' => $slug, 'name' => str_replace('-', ' ', $slug)],
+                array_values(array_filter($f['categories'], fn($slug) => !isset($names[$slug])))),
+            'picked' => $picked,
+            'orientations' => $opt(Library::ORIENTATIONS, ['Any', 'Straight', 'Gay', 'Trans', 'Bi'], $f['orientation']),
+            'contentTypes' => $opt(Library::CONTENT_TYPES, ['Any', 'Studio scenes', 'Amateur'], $f['content_type']),
+            'sorts' => $opt(Library::SORTS, ['Newest', 'Most watched', 'Longest', 'Oldest', 'Shortest'], $f['sort']),
+            'catOptions' => $this->CategoryOptions($this->SourceCategories(), (string)($s['category'] ?? Categories::ADULT)),
+        ];
+    }
+
     private function SourceRow(array $s, array $cats): array
     {
         return $s + [
+            'isLibrary' => $s['kind'] === 'library',
             'catOptions' => $this->CategoryOptions($cats, (string)$s['category']),
             'canLive' => $s['kind'] === 'youtube' && !empty($s['config']['channel']),
             'kindLine' => $s['kindLabel'] . ($s['builtin'] ? ' · default lineup' : ''),

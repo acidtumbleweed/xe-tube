@@ -7,6 +7,6 @@
     <td><if cond="{s[canLive]}"><label class="field check small"><x-checkbox data-f="live" checked="{s[live]}" /> Live</label></if></td>
     <td><label class="field check small" title="Hidden unless adult content is on"><x-checkbox data-f="adult" checked="{s[adult]}" /> 18+</label></td>
     <td class="small muted">{s[count]}<br>{s[read]}</td>
-    <td class="acts"><button type="button" class="btn small" data-refresh title="Read it again">↻</button>
+    <td class="acts"><if cond="{s[isLibrary]}"><a class="btn small" href="#/library/{s[id]}" title="Change what it shows">✎</a></if><button type="button" class="btn small" data-refresh title="Read it again">↻</button>
         <button type="button" class="btn small danger" data-remove title="Remove">✕</button></td>
 </tr>

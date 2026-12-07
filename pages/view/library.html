@@ -1,0 +1,64 @@
+<div class="page slim" data-library data-id="{id}" data-fields="{fields}">
+    <page-head><h1><if cond="{editing}">{name}<else />Build a library source</if></h1><span class="grow"></span><a class="btn" href="#/sources">Sources</a></page-head>
+    <if cond="{hasKey}">
+    <form class="panel" data-lib-form>
+        <p class="muted small">Pick what this source shows from the library's own lists. Everything you pick narrows it
+            down; leave a part empty to take everything. Its newest matches are read like any source's, and it gets a
+            TV channel of its own. Your RapidAPI key ({keyMask}) is the one in Settings.</p>
+        <div class="form-grid">
+            <label class="field wide">Words to search for <input name="query" value="{f[query]}" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Optional"></label>
+        </div>
+
+        <h2>Categories</h2>
+        <if cond="{error}"><p class="small bad-text">{error}</p></if>
+        <div class="input-row"><input type="search" data-cat-filter placeholder="Find a category" aria-label="Find a category" autocomplete="off"><span class="small muted" data-cat-count></span></div>
+        <div class="chips lib-cats" data-cats>
+            <foreach collection="{extraCats}" as="c"><button type="button" class="chip on" data-slug="{c[slug]}" data-name="{c[name]}">{c[name]}</button></foreach>
+            <foreach collection="{categories}" as="c"><button type="button" class="chip" class:on="{c[on]}" data-slug="{c[slug]}" data-name="{c[name]}">{c[name]} <span class="muted small">{c[countText]}</span></button></foreach>
+        </div>
+
+        <div class="lib-finders">
+            <div class="lib-finder" data-finder="tags"><h2>Tags</h2>
+                <input type="search" data-find placeholder="Type to find tags" aria-label="Find tags" autocomplete="off" spellcheck="false">
+                <div class="chips" data-found></div>
+                <div class="chips" data-picked><foreach collection="{picked[tags]}" as="p"><button type="button" class="chip on" data-slug="{p[slug]}" title="Take it off">{p[name]} ✕</button></foreach></div></div>
+            <div class="lib-finder" data-finder="performers"><h2>Performers</h2>
+                <input type="search" data-find placeholder="Type a name" aria-label="Find performers" autocomplete="off" spellcheck="false">
+                <div class="chips" data-found></div>
+                <div class="chips" data-picked><foreach collection="{picked[performers]}" as="p"><button type="button" class="chip on" data-slug="{p[slug]}" title="Take it off">{p[name]} ✕</button></foreach></div></div>
+            <div class="lib-finder" data-finder="studios"><h2>Studios</h2>
+                <input type="search" data-find placeholder="Type a name" aria-label="Find studios" autocomplete="off" spellcheck="false">
+                <div class="chips" data-found></div>
+                <div class="chips" data-picked><foreach collection="{picked[studios]}" as="p"><button type="button" class="chip on" data-slug="{p[slug]}" title="Take it off">{p[name]} ✕</button></foreach></div></div>
+        </div>
+
+        <h2>More</h2>
+        <div class="form-grid">
+            <label class="field">Orientation <select name="orientation"><foreach collection="{orientations}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label>
+            <label class="field">Kind <select name="content_type"><foreach collection="{contentTypes}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label>
+            <label class="field">At least (minutes) <input name="min_minutes" type="number" min="0" max="600" value="{f[min_minutes]}"></label>
+            <label class="field">At most (minutes) <input name="max_minutes" type="number" min="0" max="600" value="{f[max_minutes]}" placeholder="Any"></label>
+            <label class="field">Order <select name="sort"><foreach collection="{sorts}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label>
+            <label class="field">Name <input name="name" value="{name}" maxlength="120" placeholder="Made from what you pick"></label>
+            <if cond="{editing}"><else /><label class="field">Category <select name="category"><foreach collection="{catOptions}" as="o"><x-option value="{o[value]}" label="{o[label]}" selected="{o[selected]}" /></foreach></select></label></if>
+            <label class="field check wide"><x-checkbox name="outside" checked="{f[outside]}" /> Play its videos in my web browser
+                <span class="help">Picking one opens it in your browser instead of a frame here; on the TV its channel shows a Watch in browser card. For a player that won't play inside xe-tube.</span></label>
+            <if cond="{editing}"><else /><label class="field check wide"><input type="checkbox" name="channel" checked> Give it a TV channel of its own</label></if>
+        </div>
+        <div class="form-foot">
+            <button type="button" class="btn" data-lib-preview>Show what it finds</button>
+            <button type="submit" class="btn accent"><if cond="{editing}">Save and read it again<else />Add it</if></button>
+            <span class="small" data-lib-msg></span>
+        </div>
+        <div class="lib-preview" data-lib-results hidden></div>
+    </form>
+    <else />
+    <section class="panel">
+        <h2>Your RapidAPI key first</h2>
+        <p class="muted small">The library is reached through RapidAPI with your own key: subscribe to the library's plan
+            there (there's a free one), then copy the key from your RapidAPI account (Apps → Authorization). It's kept on
+            this computer, once, for every library source.</p>
+        <form class="input-row" data-lib-key><input name="key" type="password" required autocomplete="off" spellcheck="false" placeholder="RapidAPI key" aria-label="RapidAPI key"><button type="submit" class="btn accent">Save the key</button><span class="small" data-lib-key-msg></span></form>
+    </section>
+    </if>
+</div>
