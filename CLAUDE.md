@@ -184,6 +184,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   between up next and each later slot, with a tune made in WebAudio (`breakMusic`: chords + pentatonic bells + echo, no
   recordings). It's the channel's sound: same volume and mute (`applyVolume` → `musicVolume`), no switch of its own;
   stop() fades it and runs whenever the player stops. Reduced motion = no animation.
+- **Smooth in the desktop window**: WebKitGTK redraws CSS `filter` (blur above all), `backdrop-filter` and
+  `mix-blend-mode` on the CPU every frame when anything under or in them moves, at full screen: the picture and the
+  break's tune stutter. On the TV (players, breaks, channel changes, the bar) animate only `opacity`/`transform`; soft
+  lights are radial gradients, the break's pictures are drawn into a tiny canvas the page stretches (`[data-bg]`), and
+  the snow is `SNOW_FRAMES` frames made once per size (`snowFrames`), shown in turn.
 - **Streams in a <video>** go through `attachStream` (tube.js): HLS by hls.js whenever Media Source exists, the browser's
   own HLS only without it (the desktop window's WebKitGTK/GStreamer HLS can hang the whole page on a dead stream), a
   `STREAM_WAIT` limit for live ones, and its stop() cuts the connection. Never set `video.src` to a stream directly.

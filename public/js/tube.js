@@ -1067,9 +1067,19 @@ function bumper(box, channel, next) {
     count.hidden = i !== 0;
     rows.forEach((r, n) => r.classList.toggle('on', n === i));
     // Two pictures take turns, so one fades in over the other.
-    const img = bgs[front ^= 1];
-    if (x?.thumb) { img.src = x.thumb; img.onload = () => { img.classList.add('on'); bgs[front ^ 1].classList.remove('on'); }; }
-    else bgs.forEach((g) => g.classList.remove('on'));
+    // Each is drawn into a tiny canvas that the page stretches: soft like a blur, without a blur filter (which the
+    // desktop window redraws on the CPU every frame while the picture drifts).
+    const cv = bgs[front ^= 1];
+    if (x?.thumb) {
+      const pic = new Image();
+      pic.onload = () => {
+        const g = cv.getContext('2d'), k = Math.max(cv.width / pic.width, cv.height / pic.height);
+        g.drawImage(pic, (cv.width - pic.width * k) / 2, (cv.height - pic.height * k) / 2, pic.width * k, pic.height * k);
+        cv.classList.add('on');
+        bgs[front ^ 1].classList.remove('on');
+      };
+      pic.src = x.thumb;
+    } else bgs.forEach((g) => g.classList.remove('on'));
   };
   show();
   box.replaceChildren(b);
@@ -1412,7 +1422,28 @@ function showVolume() {
 }
 
 /** Static on the screen for $ms (longer when asked again); with the retro look, a moment of hiss too. */
-const noise = { raf: 0, until: 0 };
+const noise = { raf: 0, until: 0, n: 0, size: '', frames: [] };
+const SNOW_FRAMES = 6;
+/** The snow's frames for this size, made over the first frames (each dot carried a little into the next: sideways streaks). */
+function snowFrames(g, w, hgt) {
+  if (noise.size !== `${w}x${hgt}`) { noise.frames = []; noise.size = `${w}x${hgt}`; }
+  // One new frame each time until there are enough: no hitch when the snow starts.
+  if (noise.frames.length < SNOW_FRAMES) {
+    const img = g.createImageData(w, hgt);
+    const px = new Uint32Array(img.data.buffer);
+    for (let y = 0, i = 0; y < hgt; y++) {
+      const row = 0.85 + Math.random() * 0.3;
+      let prev = 128;
+      for (let x = 0; x < w; x++, i++) {
+        prev = prev * 0.35 + Math.random() * 255 * 0.65;
+        const n = Math.min(255, prev * row) | 0;
+        px[i] = 0xff000000 | (n << 16) | (n << 8) | n;
+      }
+    }
+    noise.frames.push(img);
+  }
+  return noise.frames;
+}
 function tvStatic(ms, sound = false) {
   noise.until = Math.max(noise.until, performance.now() + ms);
   if (sound) hiss(Math.min(ms, 500));
@@ -1426,24 +1457,24 @@ function tvStatic(ms, sound = false) {
     }
     c.hidden = false;
     // Drawn at half the screen's own size (not stretched up from a tiny canvas, which looks like tiles), each dot
-    // carried a little into the next so the snow streaks sideways like a real set's.
+    // carried a little into the next so the snow streaks sideways like a real set's. The snow is made once per size
+    // (`SNOW_FRAMES` frames) and shown in turn from a random line, so a frame costs one copy, not a million random numbers.
     const w = Math.min(960, Math.max(160, Math.round(c.clientWidth / 2))), hgt = Math.round(w * 9 / 16);
     if (c.width !== w) { c.width = w; c.height = hgt; }
     const g = c.getContext('2d');
-    const img = g.createImageData(w, hgt);
-    const px = new Uint32Array(img.data.buffer);
+    const snow = snowFrames(g, w, hgt);
+    const img = snow[(noise.n = (noise.n + 1 + Math.floor(Math.random() * Math.max(1, snow.length - 1))) % snow.length)];
+    const from = Math.floor(Math.random() * hgt);
+    g.putImageData(img, 0, -from);
+    g.putImageData(img, 0, hgt - from);
+    // The brighter band that rolls through a weak signal.
     const band = Math.random() * hgt, reach = hgt / 18;
-    for (let y = 0, i = 0; y < hgt; y++) {
-      const lift = Math.max(0, 1 - Math.abs(y - band) / reach) * 60;
-      const row = 0.85 + Math.random() * 0.3;
-      let prev = 128;
-      for (let x = 0; x < w; x++, i++) {
-        prev = prev * 0.35 + Math.random() * 255 * 0.65;
-        const n = Math.min(255, prev * row + lift) | 0;
-        px[i] = 0xff000000 | (n << 16) | (n << 8) | n;
-      }
-    }
-    g.putImageData(img, 0, 0);
+    const grad = g.createLinearGradient(0, band - reach, 0, band + reach);
+    grad.addColorStop(0, 'rgb(255 255 255 / 0)');
+    grad.addColorStop(0.5, 'rgb(255 255 255 / .22)');
+    grad.addColorStop(1, 'rgb(255 255 255 / 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, band - reach, w, reach * 2);
     noise.raf = requestAnimationFrame(frame);
   };
   noise.raf = requestAnimationFrame(frame);
