@@ -1067,12 +1067,14 @@ function bumper(box, channel, next) {
     count.hidden = i !== 0;
     rows.forEach((r, n) => r.classList.toggle('on', n === i));
     // Two pictures take turns, so one fades in over the other.
-    // Each is drawn into a tiny canvas that the page stretches: soft like a blur, without a blur filter (which the
-    // desktop window redraws on the CPU every frame while the picture drifts).
+    // Each is drawn into a canvas at the picture's own size (up to 16:9 of 640 wide), never through a blur filter (which
+    // the desktop window redraws on the CPU every frame while the picture drifts).
     const cv = bgs[front ^= 1];
     if (x?.thumb) {
       const pic = new Image();
       pic.onload = () => {
+        cv.width = Math.min(640, pic.width);
+        cv.height = Math.round(cv.width * 9 / 16);
         const g = cv.getContext('2d'), k = Math.max(cv.width / pic.width, cv.height / pic.height);
         g.drawImage(pic, (cv.width - pic.width * k) / 2, (cv.height - pic.height * k) / 2, pic.width * k, pic.height * k);
         cv.classList.add('on');

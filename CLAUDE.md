@@ -187,7 +187,7 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
 - **Smooth in the desktop window**: WebKitGTK redraws CSS `filter` (blur above all), `backdrop-filter` and
   `mix-blend-mode` on the CPU every frame when anything under or in them moves, at full screen: the picture and the
   break's tune stutter. On the TV (players, breaks, channel changes, the bar) animate only `opacity`/`transform`; soft
-  lights are radial gradients, the break's pictures are drawn into a tiny canvas the page stretches (`[data-bg]`), and
+  lights are radial gradients, the break's pictures are drawn into a canvas at their own size (`[data-bg]`, ≤ 640 wide; a tiny one made them unreadable), and
   the snow is `SNOW_FRAMES` frames made once per size (`snowFrames`), shown in turn.
 - **Streams in a <video>** go through `attachStream` (tube.js): HLS by hls.js whenever Media Source exists, the browser's
   own HLS only without it (the desktop window's WebKitGTK/GStreamer HLS can hang the whole page on a dead stream), a
