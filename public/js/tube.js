@@ -355,6 +355,12 @@ document.addEventListener('click', async (e) => {
 });
 
 /** An embedded player (YouTube's, or another site's embed address). */
+/** Lets a player frame go at once (the desktop window's WebKit frees a blanked frame's media sooner than a detached one's). */
+function unload(f) {
+  try { f.src = 'about:blank'; } catch {}
+  f.remove();
+}
+
 function frame(src, title, youtube = false) {
   const f = document.createElement('iframe');
   f.src = src;
@@ -405,9 +411,14 @@ function play(it, resume, tvLook = false) {
     const f = frame(youTubeSrc(p.id, resume, tvLook), it.title, true);
     box.replaceChildren(f);
     if (it.type !== 'live') youTubeProgress(f, it);
-    else stopPlayer = youTubeTalk(f, tvLook ? keepYouTubePlaying(f) : null, (code) => playerMessage(box, ytBlocked(code), it));
+    else {
+      const quiet = youTubeTalk(f, tvLook ? keepYouTubePlaying(f) : null, (code) => playerMessage(box, ytBlocked(code), it));
+      stopPlayer = () => { quiet(); unload(f); };
+    }
   } else if (p.kind === 'iframe') {
-    box.replaceChildren(frame(p.url, it.title));
+    const f = frame(p.url, it.title);
+    box.replaceChildren(f);
+    stopPlayer = () => unload(f);
   } else {
     const v = videoEl(tvLook);
     box.replaceChildren(v);
@@ -958,8 +969,8 @@ let musicStop = null;
 let musicVolume = () => {};
 function breakMusic(note) {
   musicStop?.();
-  let ctx;
-  try { ctx = audio ??= new AudioContext(); ctx.resume?.(); } catch { return () => {}; }
+  const ctx = sound();
+  if (!ctx) return () => {};
   const master = ctx.createGain();
   master.gain.value = 0;
   const level = () => (vol.muted ? 0 : 0.11 * vol.level / 100);
@@ -1023,7 +1034,12 @@ function breakMusic(note) {
     note?.classList.remove('playing');
     master.gain.cancelScheduledValues(ctx.currentTime);
     master.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
-    setTimeout(() => { try { master.disconnect(); } catch {} }, 1500);
+    // Every node goes: the echo is a loop (echo → back → echo) that would otherwise keep running on the audio thread
+    // for good, one more each break, until the window can't keep up.
+    setTimeout(() => {
+      for (const n of [master, tone, echo, back]) { try { n.disconnect(); } catch {} }
+      rest();
+    }, 1500);
   };
   musicStop = stop;
   return stop;
@@ -1061,14 +1077,15 @@ function playAt(box, slot, offset, d) {
       post(`/api/items/${slot.id}/unplayable`).catch(() => {}).finally(() => setTimeout(() => { if (tv.number === d.channel.number && qs('[data-player]') === box) tune(d.channel.number); }, 1500));
     });
     return { pos: () => s.pos, playing: () => s.playing, ended: () => s.ended, seek: (t) => send('seekTo', [t, true]),
-      stop: () => { stop(); save(); } };
+      stop: () => { stop(); save(); unload(f); } };
   }
   if (p.kind === 'iframe') {
     // PeerTube's embed takes a start; the Archive's doesn't (those play from their MP4 when they have one).
     const peertube = /\/videos\/embed\//.test(p.url);
-    box.replaceChildren(frame(peertube ? p.url + (p.url.includes('?') ? '&' : '?') + 'start=' + start + '&autoplay=1' : p.url, slot.title));
+    const f = frame(peertube ? p.url + (p.url.includes('?') ? '&' : '?') + 'start=' + start + '&autoplay=1' : p.url, slot.title);
+    box.replaceChildren(f);
     if (!peertube) tvNote('This one plays from its beginning: its player can\'t start part-way through.');
-    return { pos: () => null, playing: () => false, ended: () => false, seek: () => {}, stop: () => {} };
+    return { pos: () => null, playing: () => false, ended: () => false, seek: () => {}, stop: () => unload(f) };
   }
   const v = videoEl(true);
   box.replaceChildren(v);
@@ -1294,6 +1311,17 @@ function tvStatic(ms, sound = false) {
   noise.raf = requestAnimationFrame(frame);
 }
 let audio = null;
+let restTimer = 0;
+/** The one AudioContext, running (null when there's no sound here). */
+function sound() {
+  clearTimeout(restTimer);
+  try { audio ??= new AudioContext(); audio.resume?.().catch(() => {}); return audio; } catch { return null; }
+}
+/** Suspends the AudioContext a moment after the last sound, so an idle TV costs the audio thread nothing. */
+function rest(after = 3000) {
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => { if (audio && !musicStop) audio.suspend?.().catch(() => {}); }, after);
+}
 /** No signal: snow for a moment, and its hiss (at the TV's volume). */
 function noSignal() {
   tvStatic(1400);
@@ -1304,7 +1332,7 @@ function noSignal() {
 function hiss(ms, always = false) {
   if ((!retro() && !always) || vol.muted || vol.level === 0) return;
   try {
-    audio ??= new AudioContext();
+    if (!sound()) return;
     const n = Math.floor(audio.sampleRate * ms / 1000);
     const buf = audio.createBuffer(1, n, audio.sampleRate);
     const ch = buf.getChannelData(0);
@@ -1314,7 +1342,9 @@ function hiss(ms, always = false) {
     gain.gain.value = 0.05 * vol.level / 100;
     src.buffer = buf;
     src.connect(gain).connect(audio.destination);
+    src.onended = () => { src.disconnect(); gain.disconnect(); };
     src.start();
+    rest(ms + 3000);
   } catch { /* no sound, then */ }
 }
 
@@ -1871,7 +1901,8 @@ async function refreshDue(all = false) {
     note.hidden = false;
     const show = () => note.replaceChildren(tpl('updating', { text: `Updating ${done} of ${total}…` }));
     show();
-    const PARALLEL = 4;
+    // Two at a time: the PHP server has a few workers (php.workers) and the TV, the guide and pages need theirs.
+    const PARALLEL = 2;
     let redrawn = 0;
     const worker = async () => {
       while (ids.length) {

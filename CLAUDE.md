@@ -142,6 +142,11 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   TVmaze (setting `tvmaze`, default on): only the name is sent, a match needs the same `Key` + episodic or its network =
   a source; images only from static.tvmaze.com; credit it (CC BY-SA) wherever its data shows. Show pages render the
   picked season, others lazily (`?season=`). Keep the shows tests green.
+- **Sound and players must be let go of completely**: the shared AudioContext is taken with `sound()` and suspended by
+  `rest()` once nothing sounds; every WebAudio node a sound made is disconnected when it ends (a feedback loop such as
+  the break's echo otherwise runs on the audio thread for good, one per break, and the window freezes after a while);
+  player frames go through `unload()` (blanked, then removed). Sources are read again 2 at a time (`refreshDue`
+  PARALLEL), never as many as the PHP server has workers.
 - **Breaks** (tube.js `bumper`, template `bumper`/`bumper-row`): a moving screen whose spotlight takes turns (`SPOT_MS`)
   between up next and each later slot, with a tune made in WebAudio (`breakMusic`: chords + pentatonic bells + echo, no
   recordings). It's the channel's sound: same volume and mute (`applyVolume` → `musicVolume`), no switch of its own;
