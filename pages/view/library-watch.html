@@ -3,6 +3,7 @@
         <div class="player" data-player></div>
         <h1>{it[title]}</h1>
         <div class="meta">Video library<if cond="{it[when]}"> · {it[when]}</if><if cond="{it[dur]}"> · {it[dur]}</if></div>
+        <if cond="{names}"><div class="chips lib-names"><foreach collection="{names}" as="n"><a class="chip" href="{n[href]}">{n[name]}</a></foreach></div></if>
         <if cond="{tags}"><div class="small muted lib-tags">{tags}</div></if>
         <if cond="{it[description]}"><div class="desc open">{it[description]}</div></if>
         <div class="related-row"><button type="button" class="btn" data-lib-related>More like this</button><div data-lib-related-box></div></div>

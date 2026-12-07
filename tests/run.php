@@ -492,6 +492,7 @@ test('library search: the search box searches the whole library, a video plays w
         ok(str_contains($html, '#/lv/11') && str_contains($html, 'Waves') && str_contains($html, 'Make it a source'), 'results page: tiles that play, make it a source');
         $html = $v->Draw('library-watch/11', []);
         ok(str_contains($html, 'data-player-item') && str_contains($html, 'More like this'), 'a video page with its player');
+        ok(str_contains($html, 'href="#/search/beach"'), 'its tags link to a search for them');
         ok(str_contains($v->Draw('search', ['q' => 'beach']), 'data-lib-search'), 'the search page searches the library too');
     }
     finally
@@ -978,6 +979,7 @@ test('views: every view draws from real data, escaped, with times in the person\
     ok(str_contains($html['search?q=bread'], 'Bread &lt;b&gt;&amp;&lt;/b&gt; &quot;butter&quot;'), 'titles escaped');
     ok(!str_contains($html['home'], "a'b (1)"), 'a picture address can\'t break out of the style attribute');
     ok(str_contains($html['guide'], 'Film A') && str_contains($html['guide'], 'style="left:'), 'the guide places its slots');
+    ok((bool)preg_match('~data-watch="#/watch/\d+"~', $html['guide']), 'a programme in the guide can be watched on demand');
     $start = (new DateTimeImmutable('@' . ($now - 900)))->setTimezone(new DateTimeZone('America/New_York'))->format('g:i A');
     ok(str_contains($html["tv/$films"], $start), "times in the person's zone ($start)");
     ok(str_contains($html["tv/$films"], 'data-tune="{'), 'the tune data rides along');

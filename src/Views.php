@@ -369,7 +369,8 @@ final class Views
             'it' => $this->LibCard($it) + ['description' => $it['description'], 'when' => $it['published'] ? $this->Ago($it['published']) : ''],
             'player' => self::Json(['id' => 0, 'type' => 'video', 'title' => $it['title'], 'thumb' => $it['thumb'], 'play' => $it['play'], 'embed' => null,
                 'resume' => 0, 'external' => self::External($it['play'])]),
-            'tags' => $it['tags'],
+            'tags' => ($it['names'] ?? []) ? '' : $it['tags'],
+            'names' => array_map(fn($n) => ['name' => $n, 'href' => '#/search/' . rawurlencode($n)], $it['names'] ?? []),
         ];
     }
 
@@ -659,7 +660,7 @@ final class Views
                         'title' => $p['title'],
                         'when' => $this->Hm($p['startsAt']),
                         'range' => $this->Hm($p['startsAt']) . ' – ' . $this->Hm($p['endsAt']),
-                        'thumb' => (string)$c['live']['thumb'],
+                        'thumb' => (string)$c['live']['thumb'], 'watch' => '',
                         'info' => trim(implode("\n", array_filter([$p['subtitle'], $p['category'], $p['description']]))) ?: $c['live']['source'],
                     ];
             elseif ($c['live'] !== null)
@@ -695,6 +696,7 @@ final class Views
                         'when' => $this->Hm($g['startsAt']) . ($one !== null && $one['duration'] ? ' · ' . self::Clock($one['length']) : ''),
                         'range' => $this->Hm($g['startsAt']) . ' – ' . $this->Hm($g['endsAt']) . ($one !== null && $one['duration'] ? ' · ' . self::Clock($one['length']) : ''),
                         'thumb' => (string)($one ?? $g['items'][0])['thumb'],
+                        'watch' => $one !== null ? '#/watch/' . $one['id'] : '',
                         'info' => $one !== null ? $one['source'] . ($one['published'] ? ' · ' . $this->Ago($one['published']) : '')
                             : implode("\n", array_map(fn($x) => $this->Hm($x['startsAt']) . '  ' . $x['title'], $g['items'])),
                     ];

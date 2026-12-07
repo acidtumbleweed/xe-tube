@@ -77,6 +77,9 @@ mutes it too).
 
 - **↑ / ↓** (or Page Up / Page Down) change channel (hold or press them quickly to flip: the number moves at once and the channel tunes in when you stop), **digits** (the number pad too) tune straight to one, **Enter**
   tunes at once, **Backspace** goes back to the last, **G** opens the guide, **I** shows what's on.
+- **Watch on demand from the guide**: a programme that's a video (not live) can be watched from its start whenever you
+  like: **W** on it, or Watch it now in the panel at the top. A library video's performers, studios and tags link to a
+  search for them.
 - **The guide while you watch** (**G**, the bar's guide button, a remote's Guide key): it opens over the TV like a
   cable box's. The channel keeps playing in the top corner, the lit programme is described beside it with the clock,
   and the grid starts on the channel you're watching (its row lit, ▶ by its number). The arrows move, OK tunes to that

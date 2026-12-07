@@ -300,10 +300,16 @@ final class Library
                 break;
             }
         }
-        $words = [];
-        foreach (['tags', 'categories', 'performers', 'studios', 'studio'] as $k)
+        $words = $names = [];
+        foreach (['performers', 'studios', 'studio', 'categories', 'tags'] as $k)
             foreach ((array)($v[$k] ?? []) as $w)
-                $words[] = is_array($w) ? (string)($w['name'] ?? $w['title'] ?? $w['slug'] ?? '') : (string)$w;
+            {
+                $w = trim(is_array($w) ? (string)($w['name'] ?? $w['title'] ?? $w['slug'] ?? '') : (string)$w);
+                $words[] = $w;
+                // What the video page links to a search for (each name once).
+                if ($w !== '' && count($names) < 24 && mb_strlen($w) <= 60)
+                    $names[mb_strtolower($w)] ??= $w;
+            }
         $page = (string)($v['url'] ?? $v['page_url'] ?? '');
         $when = $v['published_at'] ?? $v['created_at'] ?? $v['added_at'] ?? $v['added'] ?? $v['date'] ?? $v['upload_date'] ?? '';
         return [
@@ -316,7 +322,8 @@ final class Library
             'duration' => self::Seconds($v['duration'] ?? $v['duration_seconds'] ?? $v['length'] ?? 0),
             'published' => is_numeric($when) ? (int)$when : (int)strtotime((string)$when),
             'labels' => [],
-            'tags' => mb_substr(implode(' ', array_filter(array_map('trim', $words))), 0, 1000),
+            'tags' => mb_substr(implode(' ', array_filter($words)), 0, 1000),
+            'names' => array_values($names),
             'adult' => true,
         ];
     }

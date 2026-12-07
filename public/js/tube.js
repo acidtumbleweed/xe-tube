@@ -737,12 +737,20 @@ function wireGuide(el, opts) {
     qs('[data-gi-what]', info).textContent = slot.dataset.what;
     qs('[data-gi-when]', info).textContent = slot.dataset.range;
     qs('[data-gi-info]', info).textContent = slot.dataset.info;
+    // A programme from the library can be watched on demand, from its start, whatever the channel is at.
+    const watch = qs('[data-gi-watch]', info);
+    if (watch) { watch.hidden = !slot.dataset.watch; if (slot.dataset.watch) watch.href = slot.dataset.watch; }
     const pic = qs('[data-gi-pic]', info);
     if (slot.dataset.thumb) pic.style.backgroundImage = `url(${JSON.stringify(slot.dataset.thumb)})`;
     else pic.removeAttribute('style');
   };
   el.addEventListener('focusin', (e) => pick(e.target.closest('.slot')));
   el.addEventListener('mouseover', (e) => pick(e.target.closest('.slot')));
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'w' && e.key !== 'W') return;
+    const watch = e.target.closest?.('.slot')?.dataset.watch;
+    if (watch) { e.preventDefault(); e.stopPropagation(); location.hash = watch; }
+  });
 
   // A network's other channels open under its row (+N); "Networks: each" shows every channel on its own.
   const grid = qs('[data-guide]', el);

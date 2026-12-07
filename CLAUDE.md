@@ -117,7 +117,9 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
   the Guide page (#/tv) and, on the TV page, **the guide over the picture** (`openTvGuide`/`closeTvGuide`, `.tv.guiding`
   + `[data-tv-guide]`; the playing `.tv-screen` is only resized by CSS to the top corner, never moved in the DOM: a
   moved iframe reloads). While it's open the TV's keys go to `guideKeys` (`spatial(dir, scope)` inside it). `?watching=`
-  lights the channel on now (`watching`). **Networks** (`Networks::Group`: same category, the shortest shared start of
+  lights the channel on now (`watching`). **Anything on demand has a link to it**: a single video's slot carries `data-watch`
+  (#/watch/<id>), shown in the info panel as Watch it now and taken by the W key (Enter/OK tunes in); a library video's
+  names (`names`: performers, studios, categories, tags) link to a search for them. A new place that shows a video must link it. **Networks** (`Networks::Group`: same category, the shortest shared start of
   the names; one word only when not `LOOSE`, a number or a country from `Regions::Countries`; mixes never) are folded by
   `Views::Fold`: the lead (watched, else first) where the first member is, the others after it as `member` rows with
   only what sets them apart; `.fold` (+N) opens them (localStorage `xe-tube-guide-open`), `xe-tube-networks` = each on
