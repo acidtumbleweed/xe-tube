@@ -34,5 +34,13 @@
     "install": {
         "prompt": true,
         "categories": ["AudioVideo", "Video", "Player"]
+    },
+    "offers": {
+        "com.acidtumbleweed.xewidget": {
+            "description": "Shows videos picked for you.",
+            "widgets": [
+                {"name": "foryou", "label": "For you", "kind": "slides", "sizes": ["2x2", "3x2", "2x1", "4x2", "1x1"], "description": "A slideshow of videos xe-tube picked for you."}
+            ]
+        }
     }
 }

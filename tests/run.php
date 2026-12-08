@@ -1688,6 +1688,11 @@ test('moving to another computer: everything goes to the drive vault and comes b
     refused(fn() => (new Backup($db, fn() => null))->Save(), 'needs xe-agent');
 });
 
+test('the manifest offers xe-widget the same widgets the hello declares', function () {
+    $m = json_decode(file_get_contents(__DIR__ . '/../phpxe-desktop.json'), true);
+    same(Widget::DECLARED, $m['offers']['com.acidtumbleweed.xewidget']['widgets'] ?? null, 'phpxe-desktop.json offers');
+});
+
 test('the For you widget: slides with pictures inside, cached, sent when the picks change', function () use ($tmp) {
     $jpeg = "\xFF\xD8\xFF\xE0" . str_repeat('x', 100);
     $asked = [];
