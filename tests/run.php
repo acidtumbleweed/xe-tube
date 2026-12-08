@@ -1727,6 +1727,8 @@ test('the For you widget: slides with pictures inside, cached, sent when the pic
     same(true, Widget::Update($cards, $cache, $stamp, fn() => $board));
     same(false, Widget::Update($cards, $cache, $stamp, fn() => $board), 'same picks: wait');
     same(true, Widget::Update(array_reverse($cards), $cache, $stamp, fn() => $board), 'new picks: sent');
+    file_put_contents($stamp, sha1(json_encode(array_column(array_reverse($cards), 'id'))) . ' ' . time());
+    same(true, Widget::Update(array_reverse($cards), $cache, $stamp, fn() => $board), 'slides from an older version: sent again');
     same('foryou', $board->sent[0][0]);
     same(2, count($board->sent[0][1]['slides']));
     same(false, Widget::Update([], $cache, $stamp, fn() => $board), 'nothing to show');

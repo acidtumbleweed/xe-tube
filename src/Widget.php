@@ -17,6 +17,8 @@ final class Widget
     /** The most a picture may weigh before it's encoded (the board takes data: URLs up to 192 KB). */
     public const MAX_PICTURE = 140_000;
     public const EVERY = 1800;
+    /** Bumped when the slides change shape (2 = each opens its video), so an update sends them again at once. */
+    public const FORMAT = 2;
 
     /** The slides for these cards (Catalog::Card shape); $picture(url) = a data: URL or ''. */
     public static function Slides(array $cards, \Closure $picture): array
@@ -84,7 +86,7 @@ final class Widget
         {
             if (!$cards)
                 return false;
-            $hash = sha1(json_encode(array_column(array_slice($cards, 0, self::SLIDES), 'id')));
+            $hash = sha1(self::FORMAT . json_encode(array_column(array_slice($cards, 0, self::SLIDES), 'id')));
             [$was, $at] = explode(' ', (string)@file_get_contents($stampFile) . ' 0');
             if ($was === $hash && time() - (int)$at < self::EVERY)
                 return false;
