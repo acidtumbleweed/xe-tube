@@ -6,7 +6,7 @@ namespace XeTube;
  * xe-tube's widget on xe-widget's board (when xe-widget runs): "For you" = a slideshow of what the home page's For you
  * row would pick, each with its picture. The board never goes online, so pictures travel inside the slides (data:
  * URLs), read once through `Http` and kept in the cache folder. Never anything adult, whatever the setting: a board can
- * be seen by anyone at the computer. A click on a slide opens xe-tube. Sent by POST /api/widget, which the page calls in
+ * be seen by anyone at the computer. A click on a slide opens xe-tube at that video (#/watch/<id>). Sent by POST /api/widget, which the page calls in
  * the background after reading its sources: at most every `EVERY` seconds unless the picks changed.
  */
 final class Widget
@@ -25,7 +25,8 @@ final class Widget
         foreach (array_slice($cards, 0, self::SLIDES) as $c)
         {
             $text = trim((string)$c['source'] . ($c['duration'] > 0 ? ' · ' . self::Length((int)$c['duration']) : ''));
-            $out[] = ['title' => (string)$c['title'], 'text' => $text, 'image' => $picture((string)$c['thumb']), 'open' => true];
+            // A click opens xe-tube at that video (xe-widget passes the page on; older xe-widgets just open the app).
+            $out[] = ['title' => (string)$c['title'], 'text' => $text, 'image' => $picture((string)$c['thumb']), 'open' => '/#/watch/' . (int)$c['id']];
         }
         return $out;
     }

@@ -204,7 +204,8 @@ folder sources point at the same paths, so they need those folders there too.
 When **xe-widget** runs and you've allowed xe-tube there, xe-tube offers a **For you** widget: a slideshow of up to 8
 videos it picked for you (the home page's For you row), with their pictures, turning every few seconds. Adult videos
 never go there, whatever your setting. It's sent after xe-tube reads your sources (only when the picks changed, or every
-half hour); a click on it opens xe-tube.
+half hour); a click on a slide opens xe-tube at that video (with xe-widget and phpxe-desktop 0.5.12 or newer;
+before that it just opens xe-tube).
 
 ## Adding your own
 

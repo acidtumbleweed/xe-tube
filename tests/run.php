@@ -1719,7 +1719,7 @@ test('the For you widget: slides with pictures inside, cached, sent when the pic
     $card = fn($id, $thumb) => ['id' => $id, 'title' => "Video $id", 'source' => 'Chan', 'duration' => 600, 'thumb' => $thumb];
     $cards = [$card(1, 'https://i.example/a.jpg'), $card(2, '')];
     $slides = Widget::Slides($cards, fn($u) => $u === '' ? '' : 'data:x');
-    same(['title' => 'Video 1', 'text' => 'Chan · 10 min', 'image' => 'data:x', 'open' => true], $slides[0]);
+    same(['title' => 'Video 1', 'text' => 'Chan · 10 min', 'image' => 'data:x', 'open' => '/#/watch/1'], $slides[0], 'a click opens that video');
 
     $board = new class { public array $sent = []; public function Send(string $n, array $c): void { $this->sent[] = [$n, $c]; } };
     $stamp = "$tmp/widget.stamp";

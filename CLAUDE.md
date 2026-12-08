@@ -202,4 +202,5 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
 - **Widget** = `Widget` (For you slides on xe-widget's board; client = lib/XeWidget.php, copied from xe-widget's
   client/, keep it in step): POST /api/widget (tube.js after `refreshDue`), desktop mode only; picks from a Catalog with
   adult OFF whatever the setting; pictures through `Http` only, type by their bytes, ≤ `MAX_PICTURE`, cached in the
-  cache folder; sent when the picks change or every `EVERY`; never throws.
+  cache folder; sent when the picks change or every `EVERY`; never throws. Each slide's `open` = `/#/watch/<id>` (xe-widget opens
+  xe-tube there with --phpxe-page).
