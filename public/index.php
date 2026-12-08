@@ -23,6 +23,7 @@
  *        enabled?, sources?, categories?, words?, order?}, /api/tv/channels/{id}/remove, /api/tv/rebuild
  *   GET  /api/assistant (can xe-agent be used); POST /api/assistant {prompt, history} (src/Assistant.php: a reply and
  *        proposed changes), /api/assistant/apply {action} (one proposal, checked again and carried out)
+ *   POST /api/widget (send the For you slideshow to xe-widget's board when it runs; src/Widget.php)
  *   POSTs need header X-Xe-Tube: 1 and a local Host. Answers are JSON; errors {error: message}.
  *
  * Outside phpxe-desktop (php -S, for working on the page), XETUBE_DATA picks the data folder.
@@ -45,6 +46,7 @@ use XeTube\Sources;
 use XeTube\Taste;
 use XeTube\Tv;
 use XeTube\Views;
+use XeTube\Widget;
 
 // php -S (working on the page): files under public/ are served as they are.
 if (PHP_SAPI === 'cli-server' && ($file = realpath(__DIR__ . parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))) !== false
@@ -188,6 +190,16 @@ if ($method === 'POST' && str_starts_with($path, '/api/'))
     {
         switch (true)
         {
+            case $path === '/api/widget':
+                // "For you" on xe-widget's board (when it runs): the page asks in the background after reading sources.
+                session_write_close();
+                $sent = $desktop && Widget::Update((new Catalog($db, $taste, false, $settings->HiddenCategories()))->Picks(Widget::SLIDES),
+                    Desktop::CacheDir() . '/widget', Desktop::CacheDir() . '/widget.stamp', function () use ($dataDir) {
+                        require_once dirname(__DIR__) . '/lib/XeWidget.php';
+                        return \XeWidget\Client\XeWidget::Connect(Assistant::APP, 'xe-tube', Widget::DECLARED, "$dataDir/xe-widget.key",
+                            'Shows videos picked for you.');
+                    });
+                json_out(['sent' => $sent]);
             case $path === '/api/sources/add':
                 $s = $sources->Add((string)($b['kind'] ?? ''), (string)($b['input'] ?? ''), $b);
                 json_out(['source' => $sources->Refresh($s['id'])]);

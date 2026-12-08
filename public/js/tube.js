@@ -2284,6 +2284,8 @@ async function refreshDue(all = false) {
   } finally {
     refreshing = false;
     note.hidden = true;
+    // The For you slideshow on xe-widget's board, if it runs (the server decides whether anything changed).
+    post('/api/widget').catch(() => {});
   }
 }
 

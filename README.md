@@ -199,6 +199,13 @@ a vault there). On the other computer, plug the drive in and **Load**: it replac
 password. Schedules, programme guides, stream checks and recent YouTube searches are made again on each computer;
 folder sources point at the same paths, so they need those folders there too.
 
+## On xe-widget's board
+
+When **xe-widget** runs and you've allowed xe-tube there, xe-tube offers a **For you** widget: a slideshow of up to 8
+videos it picked for you (the home page's For you row), with their pictures, turning every few seconds. Adult videos
+never go there, whatever your setting. It's sent after xe-tube reads your sources (only when the picks changed, or every
+half hour); a click on it opens xe-tube.
+
 ## Adding your own
 
 Sources → Add a source. Anything you have the right to watch:
@@ -284,6 +291,7 @@ Or run it as the app: `phpxe-desktop run .`. Behind a proxy, xe-tube's own reque
 | `src/Episodes.php` | reading show names, seasons and episodes from titles and file names |
 | `src/Shows.php` | sorting a source's videos into shows, Archive items into episodes, asking TVmaze (`src/Fetch/TvMaze.php`) |
 | `src/Duration.php` | running times from text and MP4 headers |
+| `src/Widget.php` | the For you slideshow for xe-widget's board (pictures read once, cached, sent inside the slides) |
 | `src/Backup.php` | moving to another computer: everything as one gzipped JSON file, kept in the drive vault through xe-agent |
 | `src/Assistant.php` | the assistant: what it sees, its look-ups, checking and applying its proposals (`lib/XeAgent.php` = xe-agent's client) |
 | `src/Views.php` | every screen drawn on the server: gathers the data and renders `pages/view/<name>` (GET /view/…) |

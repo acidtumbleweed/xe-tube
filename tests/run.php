@@ -30,6 +30,7 @@ use XeTube\Views;
 use XeTube\Episodes;
 use XeTube\Shows;
 use XeTube\Fetch\TvMaze;
+use XeTube\Widget;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -1685,6 +1686,47 @@ test('moving to another computer: everything goes to the drive vault and comes b
     refused(fn() => Backup::Read(gzencode(json_encode(['format' => Backup::FORMAT, 'version' => 1, 'db' => Db::VERSION + 1, 'tables' => []]))), 'newer');
     refused(fn() => Backup::Read('hello'), 'isn\'t an xe-tube backup');
     refused(fn() => (new Backup($db, fn() => null))->Save(), 'needs xe-agent');
+});
+
+test('the For you widget: slides with pictures inside, cached, sent when the picks change', function () use ($tmp) {
+    $jpeg = "\xFF\xD8\xFF\xE0" . str_repeat('x', 100);
+    $asked = [];
+    Http::$transport = function ($url) use (&$asked, $jpeg) {
+        $asked[] = $url;
+        return match ($url) {
+            'https://i.example/a.jpg' => ['status' => 200, 'body' => $jpeg],
+            'https://i.example/html' => ['status' => 200, 'body' => '<html>'],
+            'https://i.example/big.jpg' => ['status' => 200, 'body' => "\xFF\xD8\xFF" . str_repeat('x', Widget::MAX_PICTURE)],
+            default => ['status' => 404, 'body' => ''],
+        };
+    };
+    $cache = "$tmp/widget-cache";
+    same('data:image/jpeg;base64,' . base64_encode($jpeg), Widget::Picture('https://i.example/a.jpg', $cache));
+    same('data:image/jpeg;base64,' . base64_encode($jpeg), Widget::Picture('https://i.example/a.jpg', $cache), 'from the cache');
+    same(1, count($asked), 'read once');
+    same('', Widget::Picture('https://i.example/html', $cache), 'not a picture');
+    same('', Widget::Picture('https://i.example/big.jpg', $cache), 'too big');
+    same('', Widget::Picture('file:///etc/passwd', $cache), 'only http(s)');
+    same('', Widget::Picture('https://i.example/gone', $cache), 'missing');
+    same('1 h 20 min', Widget::Length(4800));
+    same('45 min', Widget::Length(2700));
+
+    $card = fn($id, $thumb) => ['id' => $id, 'title' => "Video $id", 'source' => 'Chan', 'duration' => 600, 'thumb' => $thumb];
+    $cards = [$card(1, 'https://i.example/a.jpg'), $card(2, '')];
+    $slides = Widget::Slides($cards, fn($u) => $u === '' ? '' : 'data:x');
+    same(['title' => 'Video 1', 'text' => 'Chan · 10 min', 'image' => 'data:x', 'open' => true], $slides[0]);
+
+    $board = new class { public array $sent = []; public function Send(string $n, array $c): void { $this->sent[] = [$n, $c]; } };
+    $stamp = "$tmp/widget.stamp";
+    same(false, Widget::Update($cards, $cache, $stamp, fn() => null), 'xe-widget not running');
+    same(true, Widget::Update($cards, $cache, $stamp, fn() => $board));
+    same(false, Widget::Update($cards, $cache, $stamp, fn() => $board), 'same picks: wait');
+    same(true, Widget::Update(array_reverse($cards), $cache, $stamp, fn() => $board), 'new picks: sent');
+    same('foryou', $board->sent[0][0]);
+    same(2, count($board->sent[0][1]['slides']));
+    same(false, Widget::Update([], $cache, $stamp, fn() => $board), 'nothing to show');
+    same(false, Widget::Update($cards, $cache, "$tmp/other.stamp", fn() => throw new \RuntimeException('down')), 'never throws');
+    Http::$transport = null;
 });
 
 echo "\n$passed passed, $failed failed\n";

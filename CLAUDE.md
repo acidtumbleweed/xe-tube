@@ -199,3 +199,7 @@ static PHP has no pdo_sqlite). No Composer packages beyond phpxe + phpxe-desktop
 - Tests (must stay green): `composer test`. Browser checks with Playwright against
   `XETUBE_DATA=… php -S 127.0.0.1:8130 -t public public/index.php`; the real lineup can be read with a short script
   over `Sources::Refresh` (about a minute).
+- **Widget** = `Widget` (For you slides on xe-widget's board; client = lib/XeWidget.php, copied from xe-widget's
+  client/, keep it in step): POST /api/widget (tube.js after `refreshDue`), desktop mode only; picks from a Catalog with
+  adult OFF whatever the setting; pictures through `Http` only, type by their bytes, ≤ `MAX_PICTURE`, cached in the
+  cache folder; sent when the picks change or every `EVERY`; never throws.

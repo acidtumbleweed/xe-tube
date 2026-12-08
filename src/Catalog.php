@@ -392,6 +392,12 @@ final class Catalog
      * source, how new they are, and a daily shuffle (so it isn't the same row every day). With nothing to go on yet,
      * the newest of each category in turn.
      */
+    /** For you, alone (xe-widget's slideshow): what Home() puts in its For you row. */
+    public function Picks(int $limit): array
+    {
+        return $this->ForYou($this->taste->Affinity(), $limit);
+    }
+
     private function ForYou(array $affinity, int $limit): array
     {
         $rows = $this->db->All('SELECT ' . self::COLS . ' ' . self::FROM . ' WHERE ' . $this->Where(true, true)
