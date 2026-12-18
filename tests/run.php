@@ -937,9 +937,8 @@ test('tv: a YouTube video that can\'t play here is checked ahead, taken out, and
     ok((int)$db->Value('SELECT COUNT(*) FROM schedule WHERE channel_id = ? AND ends_at > ?', [$news, $now]) > 0, 'once one played here, the source is back (refused videos stay out)');
 });
 
-// The page's views are phpxe pages (pages/view/) built from components/: each one drawn from real data, so a missing
-// variable or a broken component fails here, not in the browser.
-function views(Db $db, bool $adult = false, int $now = 0, bool $tvmaze = true): Views
+// The pages built once, into the temp folder: never the repository's own build/, which a fresh checkout (CI) doesn't have.
+function builtPages(): string
 {
     global $tmp;
     static $built = null;
@@ -951,6 +950,14 @@ function views(Db $db, bool $adult = false, int $now = 0, bool $tvmaze = true): 
         if ($code !== 0)
             throw new RuntimeException('phpxe build failed: ' . implode("\n", $out));
     }
+    return $built;
+}
+
+// The page's views are phpxe pages (pages/view/) built from components/: each one drawn from real data, so a missing
+// variable or a broken component fails here, not in the browser.
+function views(Db $db, bool $adult = false, int $now = 0, bool $tvmaze = true): Views
+{
+    $built = builtPages();
     $taste = new Taste($db);
     $settings = new Settings($db, $taste);
     if ($adult)
@@ -1298,7 +1305,7 @@ test('programme guides: a playlist\'s XMLTV guide gives its streams now and next
     $asked = [];
     $s->Refresh($sid);
     ok(!in_array('https://guide.example/epg.xml.gz', $asked, true), 'not read again before it\'s due');
-    $html = (new Views(__DIR__ . '/../build', fn() => new Catalog($db, new Taste($db)), fn() => new Tv($db, new Catalog($db, new Taste($db))), $s, new Settings($db, new Taste($db))))->Draw('source/' . $sid, []);
+    $html = (new Views(builtPages(), fn() => new Catalog($db, new Taste($db)), fn() => new Tv($db, new Catalog($db, new Taste($db))), $s, new Settings($db, new Taste($db))))->Draw('source/' . $sid, []);
     ok(str_contains($html, 'Now: Morning News'), 'the tile says what\'s on');
     $item = (int)$db->Value("SELECT id FROM items WHERE title = 'Alpha'");
     $live = new Tv($db, new Catalog($db, new Taste($db)), false, time());
@@ -1451,7 +1458,7 @@ test('views: the YouTube page lists your channels with how each is on the TV, an
             'thumbnail' => ['thumbnails' => [['url' => '//yt3.ggpht.com/a=s88']]]]],
         ['channelRenderer' => ['channelId' => 'UCcccccccccccccccccccccc', 'title' => ['simpleText' => 'Bakers'], 'thumbnail' => ['thumbnails' => [['url' => 'https://evil.example/x.png']]]]],
     ]]) . ';</script>'];
-    $html = (new Views(__DIR__ . '/../build', fn() => new Catalog($db, new Taste($db)), $tv, new Sources($db), new Settings($db, new Taste($db))))->Draw('youtube', ['q' => 'bread']);
+    $html = (new Views(builtPages(), fn() => new Catalog($db, new Taste($db)), $tv, new Sources($db), new Settings($db, new Taste($db))))->Draw('youtube', ['q' => 'bread']);
     ok(str_contains($html, 'Channels for “bread”'), 'results');
     ok(str_contains($html, '✓ Subscribed'), 'one is here already');
     ok(str_contains($html, 'data-subscribe'), 'one to subscribe to');
@@ -1459,7 +1466,7 @@ test('views: the YouTube page lists your channels with how each is on the TV, an
     ok(str_contains($html, 'In a new pool…') && str_contains($html, '<option value="own" selected'), 'how it is on the TV');
     // Drawn again after a subscribe: the same results even when YouTube answers nothing this time.
     $web = ['https://www.youtube.com/results' => [500, '']];
-    $again = (new Views(__DIR__ . '/../build', fn() => new Catalog($db, new Taste($db)), $tv, new Sources($db), new Settings($db, new Taste($db))))->Draw('youtube', ['q' => 'Bread ']);
+    $again = (new Views(builtPages(), fn() => new Catalog($db, new Taste($db)), $tv, new Sources($db), new Settings($db, new Taste($db))))->Draw('youtube', ['q' => 'Bread ']);
     ok(str_contains($again, 'data-subscribe') && str_contains($again, 'Cooks'), 'the search is kept');
 });
 
